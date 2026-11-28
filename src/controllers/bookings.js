@@ -4,13 +4,23 @@ import {
     createBooking,
     getBookingById,
     getAllBookings,
-    getBookingsByPassengerEmail
+    getBookingsByPassengerEmail,
+    updateBooking,
+    deleteBooking
 } from '../models/bookings.js';
 
 import { getTripById } from '../models/trips.js';
 
 import { getDb } from '../db/connect.js';
 import { generateBookingCode } from '../includes/helpers.js';
+
+//Helper
+//Returns true when the user has permission to modify the booking
+const canModifyBooking = async (user, userEmail, booking) => {
+  const isAdmin = user.role === "admin";
+  const isPassenger = booking.passengers.some(passenger => passenger.email?.toLowerCase() === userEmail.toLowerCase());
+  return isAdmin || isPassenger;
+}
 
 // API-controller functions
 const createBookingHandler = async (req, res) => {
@@ -39,6 +49,10 @@ const createBookingHandler = async (req, res) => {
 
 const getAllBookingsHandler = async (req, res) => {
     try {
+        const user = await findUserById(req.user.id);
+        if (!user) {
+          return res.status(404).json({ error: 'User not found' });
+        }
         const bookings = await getAllBookings();
         return res.status(200).json({ bookings });
     } catch (error) {
@@ -60,6 +74,42 @@ const getBookingByIdHandler = async (req, res) => {
         return res.status(500).json({ error: 'Failed to fetch booking' });
     }
 };
+
+//update bookings
+const updateBookingsHandler = async (req, res) => {
+  const { id } = req.params;
+  try {
+
+      //verify user
+      const user = await findUserById(req.user.id);
+
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      //verify booking
+      const booking = await getBookingById(id);
+      if (!booking) {
+        return res.status(404).json({ error: 'Booking not found' });
+      }
+
+      //verify permission
+      if (!canModifyBooking(req.user, user.email, booking)) {
+        return res.status(403).json({error: 'Forbidden'})
+      }
+
+      const bookingData = req.body;
+
+      //TODO: Verify fields
+
+      const updated = await updateBooking(id, bookingData);
+
+      return res.status(200).json({ updated });
+  } catch (error) {
+      console.error('Error updating booking:', error);
+      return res.status(500).json({ error: 'Failed to update booking' });
+  }
+}
 
 // Get bookings belonging to the authenticated customer
 const getMyBookingsHandler = async (req, res) => {
@@ -171,6 +221,7 @@ export {
     getAllBookingsHandler,
     getBookingByIdHandler,
     getMyBookingsHandler,
+    updateBookingsHandler,
     bookingsAdminPage,
     bookingPage,
     processBookingRequest,

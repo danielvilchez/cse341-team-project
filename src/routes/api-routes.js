@@ -9,7 +9,8 @@ import {
     createBookingHandler,
     getAllBookingsHandler,
     getBookingByIdHandler,
-    getMyBookingsHandler
+    getMyBookingsHandler,
+    updateBookingsHandler
 } from "../controllers/bookings.js";
 
 import { requireApiRole } from "../middleware/auth.js";
@@ -235,8 +236,8 @@ const router = Router();
  * @swagger
  * /api/bookings:
  *   get:
- *     summary: List all bookings
- *     description: Admins get all bookings. Non-admin users get only the bookings where their email matches a passenger
+ *     summary: List all bookings (Admins only)
+ *     description: Admins get all bookings
  *     security:
  *       - cookieAuth: []
  *     tags:
@@ -268,7 +269,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.get('/api/bookings', requireApiLogin, getAllBookingsHandler);
+router.get('/api/bookings', requireApiRole("admin"), getAllBookingsHandler);
 
 // Customer bookings API
 router.get(
@@ -413,6 +414,68 @@ router.post('/api/bookings', createBookingHandler);
  *               $ref: '#/components/schemas/Error'
  */
 router.get('/api/bookings/:bookingId', getBookingByIdHandler);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   put:
+ *     summary: Update a booking
+ *     description: Updates a booking by its id. Admins can update any booking. Other authenticated users can only update bookings where they are a passenger.
+ *     security:
+ *       - cookieAuth: []
+ *     tags:
+ *       - Bookings
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The id of the booking to update
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/Booking'
+ *     responses:
+ *       200:
+ *         description: Booking updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required:
+ *                 - updated
+ *               properties:
+ *                 updated:
+ *                   $ref: '#/components/schemas/Booking'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin or a passenger on this booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User or booking not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Failed to update booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.put('/api/bookings/:id', requireApiLogin, updateBookingsHandler);
 
 // Trains API
 router.get("/api/trains", trainsApi);
