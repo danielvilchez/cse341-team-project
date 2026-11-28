@@ -23,9 +23,19 @@ const getBookingsByPassengerEmail = (email) => {
     }).exec();
 };
 
+const updateBooking = (bookingId, bookingData) => {
+  return bookingsSchema.findOneAndUpdate({ id: bookingId }, bookingData, { new: true, runValidator: true }).exec();
+};
+
+const deleteBooking = (bookingId) => {
+  return bookingsSchema.findOneAndDelete({ id: bookingId }).exec();
+};
+
 export {
     createBooking,
     getAllBookings,
     getBookingById,
-    getBookingsByPassengerEmail
+    getBookingsByPassengerEmail,
+    updateBooking,
+    deleteBooking
 };
