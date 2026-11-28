@@ -15,6 +15,12 @@
     "/api/bookings": {
       "get": {
         "summary": "List all bookings",
+        "description": "Admins get all bookings. Non-admin users get only the bookings where their email matches a passenger",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "tags": [
           "Bookings"
         ],
@@ -36,6 +42,16 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

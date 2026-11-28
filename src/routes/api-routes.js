@@ -236,6 +236,9 @@ const router = Router();
  * /api/bookings:
  *   get:
  *     summary: List all bookings
+ *     description: Admins get all bookings. Non-admin users get only the bookings where their email matches a passenger
+ *     security:
+ *       - cookieAuth: []
  *     tags:
  *       - Bookings
  *     responses:
@@ -252,6 +255,12 @@ const router = Router();
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Booking'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       500:
  *         description: Failed to fetch bookings
  *         content:
@@ -259,7 +268,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.get('/api/bookings', getAllBookingsHandler);
+router.get('/api/bookings', requireApiLogin, getAllBookingsHandler);
 
 // Customer bookings API
 router.get(
