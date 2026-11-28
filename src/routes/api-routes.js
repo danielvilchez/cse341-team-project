@@ -10,7 +10,8 @@ import {
     getAllBookingsHandler,
     getBookingByIdHandler,
     getMyBookingsHandler,
-    updateBookingsHandler
+    updateBookingsHandler,
+    deleteBookingsHandler
 } from "../controllers/bookings.js";
 
 import { requireApiRole } from "../middleware/auth.js";
@@ -476,6 +477,62 @@ router.get('/api/bookings/:bookingId', getBookingByIdHandler);
  *               $ref: '#/components/schemas/Error'
  */
 router.put('/api/bookings/:id', requireApiLogin, updateBookingsHandler);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   delete:
+ *     summary: Delete a booking
+ *     description: Deletes a booking by its id. Admins can delete any booking. Other authenticated users can only delete bookings where they are a passenger.
+ *     security:
+ *       - cookieAuth: []
+ *     tags:
+ *       - Bookings
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The id of the booking to delete
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Booking deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required:
+ *                 - deleted
+ *               properties:
+ *                 deleted:
+ *                   $ref: '#/components/schemas/Booking'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin or a passenger on this booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User or booking not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Failed to delete booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.delete('/api/bookings/:id', requireApiLogin, deleteBookingsHandler);
 
 // Trains API
 router.get("/api/trains", trainsApi);

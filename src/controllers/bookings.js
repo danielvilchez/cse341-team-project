@@ -111,6 +111,37 @@ const updateBookingsHandler = async (req, res) => {
   }
 }
 
+//delete bookings
+const deleteBookingsHandler = async (req, res) => {
+  const { id } = req.params;
+  try {
+
+      //verify user
+      const user = await findUserById(req.user.id);
+
+      if (!user) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      //verify booking
+      const booking = await getBookingById(id);
+      if (!booking) {
+        return res.status(404).json({ error: 'Booking not found' });
+      }
+
+      //verify permission
+      if (!canModifyBooking(req.user, user.email, booking)) {
+        return res.status(403).json({error: 'Forbidden'})
+      }
+
+      const deleted = await deleteBooking(id);
+      return res.status(200).json({ deleted });
+  } catch (error) {
+      console.error('Error deleting booking:', error);
+      return res.status(500).json({ error: 'Failed to delete booking' });
+  }
+}
+
 // Get bookings belonging to the authenticated customer
 const getMyBookingsHandler = async (req, res) => {
     try {
@@ -222,6 +253,7 @@ export {
     getBookingByIdHandler,
     getMyBookingsHandler,
     updateBookingsHandler,
+    deleteBookingsHandler,
     bookingsAdminPage,
     bookingPage,
     processBookingRequest,
