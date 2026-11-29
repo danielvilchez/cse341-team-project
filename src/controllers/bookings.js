@@ -98,11 +98,21 @@ const updateBookingsHandler = async (req, res) => {
         return res.status(403).json({error: 'Forbidden'})
       }
 
-      const bookingData = req.body;
+      //Verify fields
+      const { passengers } = req.body;
 
-      //TODO: Verify fields
+      const emptyFields = passengers.some(passenger =>
+          !passenger?.firstName?.trim() ||
+          !passenger?.lastName?.trim() ||
+          !passenger?.email?.trim() ||
+          !passenger?.phone?.trim()
+      );
 
-      const updated = await updateBooking(id, bookingData);
+      if (!passengers || emptyFields) {
+        return res.status(400).json({ error: "Invalid request" });
+      }
+
+      const updated = await updateBooking(id, {passengers});
 
       return res.status(200).json({ updated });
   } catch (error) {

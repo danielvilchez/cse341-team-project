@@ -451,6 +451,13 @@ router.get('/api/bookings/:bookingId', getBookingByIdHandler);
  *               properties:
  *                 updated:
  *                   $ref: '#/components/schemas/Booking'
+ *       400:
+ *         description: Invalid request
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *
  *       401:
  *         description: Authentication required
  *         content:

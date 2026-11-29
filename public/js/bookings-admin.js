@@ -142,7 +142,9 @@ const hookBookingsAdmin = async () => {
     const passengers = Array.from(editPassengersEl.querySelectorAll('fieldset'));
 
     if (!passengers || passengers.length === 1) {
-      alert("The booking should have at least one passenger. Try deleting the booking instead");
+      const message = "The booking should have at least one passenger. Try deleting the booking instead";
+      editErrorEl.textContent = message;
+      editErrorEl.hidden = false;
       return;
     }
 
@@ -173,7 +175,9 @@ const hookBookingsAdmin = async () => {
       //(field, label, type)
       [['firstName', 'First name', 'text'],
       ['lastName', 'Last name', 'text'],
-      ['email', 'Email', 'email']].forEach(([field, label, type]) => {
+      ['email', 'Email', 'email'],
+      ['phone', 'Phone', 'tel']
+      ].forEach(([field, label, type]) => {
         const wrapper = document.createElement('label');
         wrapper.textContent = label;
         const input = document.createElement('input');
@@ -205,17 +209,23 @@ const hookBookingsAdmin = async () => {
       const passengers = Array.from(editPassengersEl.querySelectorAll('fieldset')).map((fieldset) => ({
         firstName: fieldset.querySelector('[name="firstName"]').value.trim(),
         lastName: fieldset.querySelector('[name="lastName"]').value.trim(),
-        email: fieldset.querySelector('[name="email"]').value.trim()
+        email: fieldset.querySelector('[name="email"]').value.trim(),
+        phone: fieldset.querySelector('[name="phone"]').value.trim(),
       }));
 
-      if (!passengers || passengers.length === 1) {
+      if (!passengers) {
         const message = "The booking should have at least one passenger. Try deleting the booking instead";
         editErrorEl.textContent = message;
         editErrorEl.hidden = false;
         return;
       }
 
-      const emptyPassengerFields = passengers.some(passenger => passenger.firstName.length === 0 || passenger.lastName.lenght === 0 || passenger.email.lenght === 0)
+      const emptyPassengerFields = passengers.some(passenger =>
+          !passenger?.firstName?.trim() ||
+          !passenger?.lastName?.trim() ||
+          !passenger?.email?.trim() ||
+          !passenger?.phone?.trim()
+      );
 
       if (emptyPassengerFields) {
         const message = "Complete the required fields";
@@ -252,8 +262,8 @@ const hookBookingsAdmin = async () => {
         }
 
         dialogEl.close();
-        await loadBookings(false);
         alert("Booking updated successfully!");
+        await loadBookings(true);
       } catch (error) {
         console.error('Error updating booking:', error);
         editErrorEl.textContent = 'Unable to update the booking.';
