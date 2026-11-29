@@ -263,6 +263,12 @@ const router = Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       500:
  *         description: Failed to fetch bookings
  *         content:
@@ -438,7 +444,26 @@ router.get('/api/bookings/:bookingId', getBookingByIdHandler);
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/Booking'
+ *             type: object
+ *             required:
+ *               - selectedDay
+ *               - passengers
+ *             properties:
+ *               selectedDay:
+ *                 type: string
+ *                 enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+ *               passengers:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 8
+ *                 items:
+ *                   type: object
+ *                   required: [firstName, lastName, phone, email]
+ *                   properties:
+ *                     firstName: { type: string }
+ *                     lastName: { type: string }
+ *                     phone: { type: string }
+ *                     email: { type: string, format: email }
  *     responses:
  *       200:
  *         description: Booking updated successfully

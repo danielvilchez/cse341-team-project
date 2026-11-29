@@ -112,6 +112,11 @@ const updateBookingsHandler = async (req, res) => {
         return res.status(400).json({ error: "Invalid request" });
       }
 
+      //block changing id through the body
+      if (req.body.id) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
       const updated = await updateBooking(id, {passengers});
 
       return res.status(200).json({ updated });
