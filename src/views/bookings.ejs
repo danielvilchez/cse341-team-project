@@ -5,7 +5,7 @@
     <p>Review trip bookings loaded from the bookings API.</p>
 </section>
 
-<section class="bookings-admin">
+<section class="bookings-admin" data-endpoint="<%= user && user.role === 'admin' ? '/api/bookings' : '/api/my-bookings' %>">
     <p class="bookings-admin-state" id="bookings-loading" role="status" aria-live="polite">
         Loading bookings...
     </p>
@@ -16,6 +16,8 @@
         <p>Unable to load bookings right now. Please try again.</p>
         <button id="bookings-retry" type="button">Retry</button>
     </div>
+
+    <p class="bookings-admin-state" id="bookings-action-error" role="alert" hidden></p>
 
     <div class="bookings-view-controls" id="bookings-view-controls" role="group" aria-label="Booking display" hidden>
         <button id="bookings-cards-button" type="button" aria-pressed="true">Cards</button>
@@ -39,6 +41,7 @@
                         <th scope="col">Travel day</th>
                         <th scope="col">Passengers</th>
                         <th scope="col">Created</th>
+                        <th scope="col">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="bookings-table-list"></tbody>
@@ -76,8 +79,28 @@
                     <dd data-field="created"></dd>
                 </div>
             </dl>
+            <div class="booking-actions">
+                <button type="button" data-action="edit">Edit</button>
+                <button type="button" data-action="delete">Delete</button>
+            </div>
         </article>
     </template>
+
+    <dialog id="booking-edit-dialog">
+    <form id="booking-edit-form">
+        <h2>Edit booking <span id="edit-booking-id"></span></h2>
+        <p id="edit-error" role="alert" hidden></p>
+        <div class="right-button-container">
+            <button type="button" id="add-passenger">Add Passenger</button>
+        </div>
+        <div id="edit-passengers"></div>
+        <div class="booking-actions">
+            <button type="submit" data-action="save">Save</button>
+            <button type="button" id="edit-cancel" data-action="cancel">Cancel</button>
+        </div>
+    </form>
+  </dialog>
+
 </section>
 
 <script src="/js/bookings-admin.js" defer></script>
