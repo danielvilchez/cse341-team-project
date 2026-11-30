@@ -9,7 +9,9 @@ import {
     createBookingHandler,
     getAllBookingsHandler,
     getBookingByIdHandler,
-    getMyBookingsHandler
+    getMyBookingsHandler,
+    updateBookingsHandler,
+    deleteBookingsHandler
 } from "../controllers/bookings.js";
 
 import { requireApiRole } from "../middleware/auth.js";
@@ -241,7 +243,10 @@ const router = Router();
  * @swagger
  * /api/bookings:
  *   get:
- *     summary: List all bookings
+ *     summary: List all bookings (Admins only)
+ *     description: Admins get all bookings
+ *     security:
+ *       - cookieAuth: []
  *     tags:
  *       - Bookings
  *     responses:
@@ -258,6 +263,18 @@ const router = Router();
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Booking'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       500:
  *         description: Failed to fetch bookings
  *         content:
@@ -265,7 +282,7 @@ const router = Router();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.get('/api/bookings', getAllBookingsHandler);
+router.get('/api/bookings', requireApiRole("admin"), getAllBookingsHandler);
 
 // Customer bookings API
 router.get(
@@ -410,6 +427,150 @@ router.post('/api/bookings', createBookingHandler);
  *               $ref: '#/components/schemas/Error'
  */
 router.get('/api/bookings/:bookingId', getBookingByIdHandler);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   put:
+ *     summary: Update a booking
+ *     description: Updates a booking by its id. Admins can update any booking. Other authenticated users can only update bookings where they are a passenger.
+ *     security:
+ *       - cookieAuth: []
+ *     tags:
+ *       - Bookings
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The id of the booking to update
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - selectedDay
+ *               - passengers
+ *             properties:
+ *               selectedDay:
+ *                 type: string
+ *                 enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+ *               passengers:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 8
+ *                 items:
+ *                   type: object
+ *                   required: [firstName, lastName, phone, email]
+ *                   properties:
+ *                     firstName: { type: string }
+ *                     lastName: { type: string }
+ *                     phone: { type: string }
+ *                     email: { type: string, format: email }
+ *     responses:
+ *       200:
+ *         description: Booking updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required:
+ *                 - updated
+ *               properties:
+ *                 updated:
+ *                   $ref: '#/components/schemas/Booking'
+ *       400:
+ *         description: Invalid request
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin or a passenger on this booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User or booking not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Failed to update booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.put('/api/bookings/:id', requireApiLogin, updateBookingsHandler);
+
+/**
+ * @swagger
+ * /api/bookings/{id}:
+ *   delete:
+ *     summary: Delete a booking
+ *     description: Deletes a booking by its id. Admins can delete any booking. Other authenticated users can only delete bookings where they are a passenger.
+ *     security:
+ *       - cookieAuth: []
+ *     tags:
+ *       - Bookings
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         description: The id of the booking to delete
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Booking deleted successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required:
+ *                 - deleted
+ *               properties:
+ *                 deleted:
+ *                   $ref: '#/components/schemas/Booking'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden, the user is not an admin or a passenger on this booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       404:
+ *         description: User or booking not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       500:
+ *         description: Failed to delete booking
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ */
+router.delete('/api/bookings/:id', requireApiLogin, deleteBookingsHandler);
 
 // Trains API
 router.get("/api/trains", trainsApi);

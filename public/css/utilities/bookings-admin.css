@@ -179,11 +179,14 @@
         }
 
         th {
+            width: max-content;
             color: var(--clr-text-primary);
             background: #eef3ff;
         }
 
         td {
+            min-width: max-content;
+            width: 300px;
             color: var(--clr-text-secondary);
         }
 
@@ -191,4 +194,63 @@
             background: #f8faff;
         }
     }
+}
+
+#booking-edit-dialog{
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    min-width:400px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 1.5rem;
+    border: 1px solid #ccc;
+    border-radius: 0.75rem;
+    background: #fff;
+    color: inherit;
+}
+
+.booking-actions{
+    margin-top:5px;
+    width: 100%;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 10px;
+}
+
+.booking-actions > button {
+    width: 100%;
+}
+
+.right-button-container{
+    width:100%;
+    display: flex;
+    justify-content: flex-end;
+}
+
+button[data-action="edit"], button[data-action="save"]{
+    background-color: white;
+    border: 1px solid #ddd;
+    color:black;
+    font-weight: bolder;
+}
+
+button[data-action="edit"]:hover, button[data-action="save"]:hover{
+    background-color: whitesmoke;
+}
+
+button[data-action="delete"], button[data-action="delete-passenger"]{
+    background-color: crimson;
+    color: white;
+    font-weight: bolder;
+}
+
+button[data-action="cancel"]{
+    background-color: black;
+    color:white;
+    font-weight:bolder;
 }

@@ -24,7 +24,7 @@ router.get("/about", aboutPage);
 router.get("/trains", trainsPage);
 
 // Bookings admin page
-router.get('/bookings-admin', bookingsAdminPage);
+router.get('/bookings-admin', requirePageLogin, bookingsAdminPage);
 
 // Rail trips page
 router.use("/trips", railTripsRouter);
