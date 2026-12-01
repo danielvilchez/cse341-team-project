@@ -179,26 +179,15 @@
             loadTrips(currentPage + 1);
         });
 
-        // When the user clicks search, or changes a dropdown, reset to page 1 and load
+        // ONLY search when the button is clicked or Enter is pressed
         searchBtn.addEventListener('click', (e) => {
-            e.preventDefault(); // Stop page reload
+            e.preventDefault(); 
             loadTrips(1);
         });
 
-        // regionFilter.addEventListener('change', (e) => {
-        //     e.preventDefault();
-        //     loadTrips(1);
-        // });
-
-        // seasonFilter.addEventListener('change', (e) => {
-        //     e.preventDefault();
-        //     loadTrips(1);
-        // });
-        
-        // Allow pressing "Enter" in the search box to search
         searchInput.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') {
-                e.preventDefault(); // Stop page reload
+                e.preventDefault(); 
                 loadTrips(1);
             }
         });
