@@ -5,10 +5,18 @@ import { getDb } from "../db/connect.js";
 export async function getTripsApi(req, res) {
   try {
     // 1. Parse and validate query parameters
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const parsePositiveInteger = (value, defaultValue) => {
+      if (value === undefined) return defaultValue;
+      if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed < 1) return null;
+      return parsed;
+    };
 
-    if (page < 1 || limit < 1 || limit > 50) {
+    const page = parsePositiveInteger(req.query.page, 1);
+    const limit = parsePositiveInteger(req.query.limit, 10);
+
+    if (page === null || limit === null || limit > 50) {
       return res.status(400).json({ 
         errors: [{ message: "page and limit must be valid positive numbers. Maximum limit is 50." }] 
       });
