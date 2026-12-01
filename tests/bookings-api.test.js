@@ -2,6 +2,10 @@ import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
 import { getDb } from '../src/db/connect.js';
+import {
+  createUser,
+  updateUserById
+} from '../src/models/users.js';
 
 const bookingRequest = {
   scheduleId: '1',
@@ -20,6 +24,35 @@ const emptyFilters = {
   ticketClass: null,
   startDate: null,
   endDate: null
+};
+
+const password = 'TestPassword123';
+
+const createAccount = async (username, role = 'customer') => {
+  const user = await createUser(
+    `${username} User`,
+    username,
+    `${username}@example.com`,
+    password
+  );
+
+  if (role === 'admin') {
+    return updateUserById(user._id.toString(), { role });
+  }
+
+  return user;
+};
+
+const login = async (user) => {
+  const agent = request.agent(app);
+
+  const response = await agent
+    .post('/login')
+    .send({ identifier: user.email, password });
+
+  expect(response.status).toBe(302);
+
+  return agent;
 };
 
 describe('Bookings API', () => {
@@ -235,5 +268,66 @@ describe('Bookings API', () => {
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({ error: 'Booking not found' });
+  });
+
+
+  test('GET /api/my-bookings returns 401 for unauthenticated requests', async () => {
+    const response = await request(app).get('/api/my-bookings');
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({
+      message: 'Authentication required'
+    });
+  });
+
+  test('GET /api/my-bookings returns 403 for an authenticated admin', async () => {
+    const admin = await createAccount('adminbookings', 'admin');
+    const agent = await login(admin);
+
+    const response = await agent.get('/api/my-bookings');
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ message: 'Forbidden' });
+  });
+
+  test('GET /api/my-bookings returns only the authenticated customer bookings', async () => {
+    const customer = await createAccount('customerbookings');
+    const otherCustomer = await createAccount('otherbookings');
+
+    await getDb().collection('bookings').insertMany([
+      {
+        ...bookingRequest,
+        id: 'JR-CUSTOMER-BOOKING',
+        passengers: [{
+          ...bookingRequest.passengers[0],
+          email: customer.email
+        }]
+      },
+      {
+        ...bookingRequest,
+        id: 'JR-OTHER-BOOKING',
+        passengers: [{
+          ...bookingRequest.passengers[0],
+          email: otherCustomer.email
+        }]
+      }
+    ]);
+
+    const agent = await login(customer);
+    const response = await agent.get('/api/my-bookings');
+
+    expect(response.status).toBe(200);
+    expect(response.body.bookings).toHaveLength(1);
+    expect(response.body.bookings[0].id).toBe('JR-CUSTOMER-BOOKING');
+  });
+
+  test('GET /api/my-bookings returns an empty array when the customer has no bookings', async () => {
+    const customer = await createAccount('emptybookings');
+    const agent = await login(customer);
+
+    const response = await agent.get('/api/my-bookings');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ bookings: [] });
   });
 });
