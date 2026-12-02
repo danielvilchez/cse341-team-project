@@ -104,7 +104,8 @@ const getUsersHandler = async (req, res) => {
 
             return res.status(200).json({
                 users: users.map(toSafeUser),
-                pagination: paginationMetadata(page, limit, totalItems)
+                pagination: paginationMetadata(page, limit, totalItems),
+                filters: { q: terms.length ? searchValue.trim() : null, role: role ?? null }
             });
         }
 
@@ -116,7 +117,8 @@ const getUsersHandler = async (req, res) => {
 
             return res.status(200).json({
                 users: [toSafeUser(user)],
-                pagination: paginationMetadata(1, limit, 1)
+                pagination: paginationMetadata(1, limit, 1),
+                filters: { q: null, role: null }
             });
         }
 

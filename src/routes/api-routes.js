@@ -147,6 +147,7 @@ const router = Router();
  *       required:
  *         - users
  *         - pagination
+ *         - filters
  *       properties:
  *         users:
  *           type: array
@@ -174,6 +175,26 @@ const router = Router();
  *               type: boolean
  *             hasPreviousPage:
  *               type: boolean
+ *         filters:
+ *           type: object
+ *           description: Applied filters; both values are null for customers because their requested filters are ignored.
+ *           required:
+ *             - q
+ *             - role
+ *           properties:
+ *             q:
+ *               type: string
+ *               nullable: true
+ *               description: Search text with surrounding whitespace removed, or null when no text filter is applied.
+ *               example: '"Joao Silva"'
+ *             role:
+ *               type: string
+ *               nullable: true
+ *               enum:
+ *                 - admin
+ *                 - customer
+ *                 - null
+ *               description: Applied role filter, or null when no role filter is applied.
  *     UserResponse:
  *       type: object
  *       required:
