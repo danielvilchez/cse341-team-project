@@ -5,16 +5,24 @@ import { getDb } from "../db/connect.js";
 export async function getTripsApi(req, res) {
   try {
     // 1. Parse and validate pagination
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const parsePositiveInteger = (value, defaultValue) => {
+      if (value === undefined) return defaultValue;
+      if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
+      const parsed = Number(value);
+      if (!Number.isInteger(parsed) || parsed < 1) return null;
+      return parsed;
+    };
 
-    if (page < 1 || limit < 1 || limit > 50) {
+    const page = parsePositiveInteger(req.query.page, 1);
+    const limit = parsePositiveInteger(req.query.limit, 10);
+
+    if (page === null || limit === null || limit > 50) {
       return res.status(400).json({ 
         errors: [{ message: "page and limit must be valid positive numbers. Maximum limit is 50." }] 
       });
     }
 
-    // 2. Validate sort field
+    // 2. Validate sort field and order
     const allowedSortFields = ['name', 'duration', 'distance', 'price'];
     if (req.query.sort && !allowedSortFields.includes(req.query.sort)) {
       return res.status(400).json({ 
@@ -22,7 +30,14 @@ export async function getTripsApi(req, res) {
       });
     }
     const sort = req.query.sort || 'name';
-    const order = req.query.order === 'desc' ? 'desc' : 'asc';
+
+    const allowedOrders = ['asc', 'desc'];
+    if (req.query.order && !allowedOrders.includes(req.query.order)) {
+      return res.status(400).json({ 
+        errors: [{ message: "order must be either 'asc' or 'desc'." }] 
+      });
+    }
+    const order = req.query.order || 'asc';
 
     // 3. Build the filter object
     const filter = {};
@@ -35,14 +50,14 @@ export async function getTripsApi(req, res) {
       filter.bestSeason = req.query.season;
     }
 
-    // 4. Handle text search (q)
+    // 4. Handle text search (q) — escape regex metacharacters
     if (req.query.q) {
       const searchText = req.query.q.trim();
       if (searchText.length > 0) {
-        // Use MongoDB Regex for simple text search on name and description
+        const escapedSearch = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         filter.$or = [
-          { name: { $regex: searchText, $options: 'i' } },
-          { description: { $regex: searchText, $options: 'i' } }
+          { name: { $regex: escapedSearch, $options: 'i' } },
+          { description: { $regex: escapedSearch, $options: 'i' } }
         ];
       }
     }
@@ -78,12 +93,12 @@ export async function getTripsApi(req, res) {
         hasPreviousPage: page > 1
       }
     });
-
   } catch (error) {
     console.error("DATABASE ERROR:", error);
     return res.status(500).json({ message: "Internal server error" });
   }
 }
+
 
 export async function getTripByIdApi(req, res) {
   try {
