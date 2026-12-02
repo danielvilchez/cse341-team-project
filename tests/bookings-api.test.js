@@ -2,6 +2,10 @@ import { describe, expect, test } from 'vitest';
 import request from 'supertest';
 import app from '../app.js';
 import { getDb } from '../src/db/connect.js';
+import {
+  createUser,
+  updateUserById
+} from '../src/models/users.js';
 
 const bookingRequest = {
   scheduleId: '1',
@@ -14,6 +18,54 @@ const bookingRequest = {
     email: 'alex@example.com',
     phone: '555-0100'
   }]
+};
+
+const password = 'TestPassword123';
+
+const createAccount = async (username, role = 'customer') => {
+  const user = await createUser(
+    `${username} User`,
+    username,
+    `${username}@example.com`,
+    password
+  );
+
+  if (role === 'admin') {
+    await updateUserById(user._id.toString(), { role });
+  }
+
+  return user;
+};
+
+const login = async (user) => {
+  const agent = request.agent(app);
+
+  const response = await agent
+    .post('/login')
+    .send({
+      identifier: user.email,
+      password
+    });
+
+  expect(response.status).toBe(302);
+
+  return agent;
+};
+
+const createBookingFor = async (email) => {
+  const response = await request(app)
+    .post('/api/bookings')
+    .send({
+      ...bookingRequest,
+      passengers: bookingRequest.passengers.map((passenger) => ({
+        ...passenger,
+        email
+      }))
+    });
+
+  expect(response.status).toBe(201);
+
+  return response.body.booking.id;
 };
 
 const emptyFilters = {
@@ -235,5 +287,175 @@ describe('Bookings API', () => {
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({ error: 'Booking not found' });
+  });
+
+
+  // UPDATE BOOKING TESTS
+
+  test('PUT /api/bookings/:bookingId allows a customer to update their own booking', async () => {
+    const user = await createAccount('customer-update');
+    const agent = await login(user);
+    const bookingId = await createBookingFor(user.email);
+
+    const response = await agent
+      .put(`/api/bookings/${bookingId}`)
+      .send({ ticketClass: 'premium' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.ticketClass).toBe('premium');
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+
+    expect(savedBooking.ticketClass).toBe('premium');
+  });
+
+  test('PUT /api/bookings/:bookingId rejects an unauthenticated user', async () => {
+    const response = await request(app)
+      .put('/api/bookings/JR-ANY-BOOKING')
+      .send({ ticketClass: 'premium' });
+
+    expect(response.status).toBe(401);
+  });
+
+  test('PUT /api/bookings/:bookingId prevents a customer from updating another customer booking', async () => {
+    const owner = await createAccount('booking-owner');
+    const otherUser = await createAccount('other-customer');
+    const agent = await login(otherUser);
+    const bookingId = await createBookingFor(owner.email);
+
+    const response = await agent
+      .put(`/api/bookings/${bookingId}`)
+      .send({ ticketClass: 'premium' });
+
+    expect(response.status).toBe(403);
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+
+    expect(savedBooking.ticketClass).toBe('standard');
+  });
+
+  test('PUT /api/bookings/:bookingId allows an admin to update any booking', async () => {
+    const owner = await createAccount('admin-booking-owner');
+    const admin = await createAccount('booking-admin', 'admin');
+    const agent = await login(admin);
+    const bookingId = await createBookingFor(owner.email);
+
+    const response = await agent
+      .put(`/api/bookings/${bookingId}`)
+      .send({ ticketClass: 'first' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.booking.ticketClass).toBe('first');
+  });
+
+  test('PUT /api/bookings/:bookingId rejects invalid booking data', async () => {
+    const user = await createAccount('invalid-update');
+    const agent = await login(user);
+    const bookingId = await createBookingFor(user.email);
+
+    const response = await agent
+      .put(`/api/bookings/${bookingId}`)
+      .send({ ticketClass: 'economy' });
+
+    expect(response.status).toBe(400);
+  });
+
+  test('PUT /api/bookings/:bookingId returns 404 for a nonexistent booking', async () => {
+    const user = await createAccount('missing-update');
+    const agent = await login(user);
+
+    const response = await agent
+      .put('/api/bookings/JR-NOT-FOUND')
+      .send({ ticketClass: 'premium' });
+
+    expect(response.status).toBe(404);
+  });
+
+  test('PUT /api/bookings/:bookingId rejects an empty update', async () => {
+    const user = await createAccount('empty-update');
+    const agent = await login(user);
+    const bookingId = await createBookingFor(user.email);
+
+    const response = await agent
+      .put(`/api/bookings/${bookingId}`)
+      .send({});
+
+    expect(response.status).toBe(400);
+  });
+
+  // DELETE BOOKING TESTS
+
+  test('DELETE /api/bookings/:bookingId allows a customer to delete their own booking', async () => {
+    const user = await createAccount('customer-delete');
+    const agent = await login(user);
+    const bookingId = await createBookingFor(user.email);
+
+    const response = await agent
+      .delete(`/api/bookings/${bookingId}`);
+
+    expect(response.status).toBe(204);
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+
+    expect(savedBooking).toBeNull();
+  });
+
+  test('DELETE /api/bookings/:bookingId rejects an unauthenticated user', async () => {
+    const response = await request(app)
+      .delete('/api/bookings/JR-ANY-BOOKING');
+
+    expect(response.status).toBe(401);
+  });
+
+  test('DELETE /api/bookings/:bookingId prevents a customer from deleting another customer booking', async () => {
+    const owner = await createAccount('delete-owner');
+    const otherUser = await createAccount('delete-other');
+    const agent = await login(otherUser);
+    const bookingId = await createBookingFor(owner.email);
+
+    const response = await agent
+      .delete(`/api/bookings/${bookingId}`);
+
+    expect(response.status).toBe(403);
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+
+    expect(savedBooking).not.toBeNull();
+  });
+
+  test('DELETE /api/bookings/:bookingId allows an admin to delete any booking', async () => {
+    const owner = await createAccount('admin-delete-owner');
+    const admin = await createAccount('delete-admin', 'admin');
+    const agent = await login(admin);
+    const bookingId = await createBookingFor(owner.email);
+
+    const response = await agent
+      .delete(`/api/bookings/${bookingId}`);
+
+    expect(response.status).toBe(204);
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+
+    expect(savedBooking).toBeNull();
+  });
+
+  test('DELETE /api/bookings/:bookingId returns 404 for a nonexistent booking', async () => {
+    const user = await createAccount('missing-delete');
+    const agent = await login(user);
+
+    const response = await agent
+      .delete('/api/bookings/JR-NOT-FOUND');
+
+    expect(response.status).toBe(404);
   });
 });
