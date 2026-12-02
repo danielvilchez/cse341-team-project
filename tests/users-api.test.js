@@ -89,6 +89,8 @@ describe('User API routes', () => {
             .expect(200);
         expect(adminResponse.body.users).toHaveLength(3);
         expect(adminResponse.body.pagination.totalItems).toBe(3);
+        expect(adminResponse.body.filters).toEqual({ q: null, role: null });
+        expect(customerResponse.body.filters).toEqual({ q: null, role: null });
         expect(adminResponse.body.users.every((user) => !('passwordHash' in user))).toBe(true);
     });
 
@@ -173,10 +175,17 @@ describe('User API routes', () => {
             .query({ q: 'a', role: 'customer', page: 2, limit: 1 }).expect(200);
         expect(filtered.body.users.map((user) => user.username)).toEqual(['luna-star']);
         expect(filtered.body.pagination).toMatchObject({ page: 2, totalItems: 2, totalPages: 2 });
+        expect(filtered.body.filters).toEqual({ q: 'a', role: 'customer' });
         const admins = await agent.get('/api/users').query({ role: 'admin' }).expect(200);
         expect(admins.body.users.map((user) => user.username)).toEqual(['search-admin']);
+        expect(admins.body.filters).toEqual({ q: null, role: 'admin' });
         const emptyQuotes = await agent.get('/api/users').query({ q: '""' }).expect(200);
         expect(emptyQuotes.body.pagination.totalItems).toBe(3);
+        expect(emptyQuotes.body.filters).toEqual({ q: null, role: null });
+        const phrase = await agent.get('/api/users')
+            .query({ q: '  "JOAO Silva"  ', role: 'customer' }).expect(200);
+        expect(phrase.body.filters).toEqual({ q: '"JOAO Silva"', role: 'customer' });
+        expect(phrase.body.users.map((user) => user.username)).toEqual(['luna-star']);
     });
 
     test('searches updated fields and no longer matches their old values', async () => {
@@ -208,6 +217,7 @@ describe('User API routes', () => {
         const own = await ownAgent.get('/api/users')
             .query({ q: 'not-found', role: 'admin', page: 2 }).expect(200);
         expect(own.body.users.map((user) => user.id)).toEqual([customer._id.toString()]);
+        expect(own.body.filters).toEqual({ q: null, role: null });
         await ownAgent.get('/api/users?role=invalid').expect(400);
     });
 

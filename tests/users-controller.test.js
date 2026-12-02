@@ -50,7 +50,8 @@ describe('User API controllers', () => {
             pagination: {
                 page: 1, limit: 10, totalItems: 1, totalPages: 1,
                 hasNextPage: false, hasPreviousPage: false
-            }
+            },
+            filters: { q: null, role: null }
         });
     });
 
