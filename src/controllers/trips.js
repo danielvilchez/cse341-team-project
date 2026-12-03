@@ -9,7 +9,7 @@ export async function getTripsApi(req, res) {
       if (value === undefined) return defaultValue;
       if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
       const parsed = Number(value);
-      if (!Number.isInteger(parsed) || parsed < 1) return null;
+      if (!Number.isSafeInteger(parsed) || parsed < 1) return null;
       return parsed;
     };
 
@@ -19,6 +19,13 @@ export async function getTripsApi(req, res) {
     if (page === null || limit === null || limit > 50) {
       return res.status(400).json({ 
         errors: [{ message: "page and limit must be valid positive numbers. Maximum limit is 50." }] 
+      });
+    }
+
+    const offset = (page - 1) * limit;
+    if (!Number.isSafeInteger(offset)) {
+      return res.status(400).json({ 
+        errors: [{ message: "Pagination offset is too large." }] 
       });
     }
 
@@ -50,9 +57,19 @@ export async function getTripsApi(req, res) {
       filter.bestSeason = req.query.season;
     }
 
-    // 4. Handle text search (q) — escape regex metacharacters
+    // 4. Handle text search (q) — validate type and escape regex
     if (req.query.q) {
+      if (typeof req.query.q !== 'string') {
+        return res.status(400).json({ 
+          errors: [{ message: "q must be a single string." }] 
+        });
+      }
       const searchText = req.query.q.trim();
+      if (searchText.length > 100) {
+        return res.status(400).json({ 
+          errors: [{ message: "q must be 100 characters or fewer." }] 
+        });
+      }
       if (searchText.length > 0) {
         const escapedSearch = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         filter.$or = [
