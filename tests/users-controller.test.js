@@ -50,7 +50,8 @@ describe('User API controllers', () => {
             pagination: {
                 page: 1, limit: 10, totalItems: 1, totalPages: 1,
                 hasNextPage: false, hasPreviousPage: false
-            }
+            },
+            filters: { q: null, role: null }
         });
     });
 
@@ -74,7 +75,7 @@ describe('User API controllers', () => {
             user: { id: user._id.toString(), role: 'customer' },
             params: { userId: user._id.toString() },
             query: {},
-            body: { name: 'Updated Customer' },
+            body: { name: 'Updated Customer', currentPassword: 'InitialPassword123' },
             session: { user: { id: user._id.toString(), name: 'customer User', role: 'customer' } }
         };
         const res = createResponse();
@@ -93,7 +94,7 @@ describe('User API controllers', () => {
             user: { id: user._id.toString(), role: 'customer' },
             params: { userId: user._id.toString() },
             query: {},
-            body: { role: 'admin' }
+            body: { role: 'admin', currentPassword: 'InitialPassword123' }
         };
         const res = createResponse();
 
@@ -109,7 +110,7 @@ describe('User API controllers', () => {
             user: { id: user._id.toString(), role: 'customer' },
             params: { userId: user._id.toString() },
             query: {},
-            body: { name: '  ' }
+            body: { name: '  ', currentPassword: 'InitialPassword123' }
         };
         const res = createResponse();
 

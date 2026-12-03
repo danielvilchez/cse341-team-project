@@ -147,6 +147,7 @@ const router = Router();
  *       required:
  *         - users
  *         - pagination
+ *         - filters
  *       properties:
  *         users:
  *           type: array
@@ -174,6 +175,26 @@ const router = Router();
  *               type: boolean
  *             hasPreviousPage:
  *               type: boolean
+ *         filters:
+ *           type: object
+ *           description: Applied filters; both values are null for customers because their requested filters are ignored.
+ *           required:
+ *             - q
+ *             - role
+ *           properties:
+ *             q:
+ *               type: string
+ *               nullable: true
+ *               description: Search text with surrounding whitespace removed, or null when no text filter is applied.
+ *               example: '"Joao Silva"'
+ *             role:
+ *               type: string
+ *               nullable: true
+ *               enum:
+ *                 - admin
+ *                 - customer
+ *                 - null
+ *               description: Applied role filter, or null when no role filter is applied.
  *     UserResponse:
  *       type: object
  *       required:
@@ -184,8 +205,16 @@ const router = Router();
  *     UserUpdateRequest:
  *       type: object
  *       additionalProperties: false
- *       description: Partial update. Omitted fields remain unchanged; an empty object is allowed.
+ *       description: Partial update. Omitted fields remain unchanged; currentPassword is always required.
+ *       required:
+ *         - currentPassword
  *       properties:
+ *         currentPassword:
+ *           type: string
+ *           format: password
+ *           minLength: 1
+ *           writeOnly: true
+ *           description: Current password of the authenticated user, required to confirm changes.
  *         name:
  *           type: string
  *           minLength: 1
@@ -568,7 +597,7 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  * /api/users:
  *   get:
  *     summary: List users visible to the authenticated user
- *     description: Admin results are sorted by username, including search results. Customers receive only their own record on page 1 regardless of the requested page or search. Passwords and password hashes are never returned.
+ *     description: Admin results are sorted by username. Customers receive only their own record on page 1 regardless of valid page, search, or role filters. Passwords and password hashes are never returned.
  *     tags:
  *       - Users
  *     security:
@@ -577,10 +606,17 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *       - in: query
  *         name: q
  *         required: false
- *         description: Text search across name, username, and email. Search is applied to admin results; customers still receive only their own record.
+ *         description: Case- and accent-insensitive substring search across name, username, and email. Unquoted terms match any term; double quotes surrounding the entire query match a phrase in one field. Empty quotes mean no search.
  *         schema:
  *           type: string
  *           maxLength: 100
+ *       - in: query
+ *         name: role
+ *         required: false
+ *         description: Filter admin results by role.
+ *         schema:
+ *           type: string
+ *           enum: [admin, customer]
  *       - in: query
  *         name: page
  *         required: false
@@ -606,7 +642,7 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *             schema:
  *               $ref: '#/components/schemas/UserListResponse'
  *       400:
- *         description: Invalid search or pagination parameters
+ *         description: Invalid search, role, or pagination parameters
  *         content:
  *           application/json:
  *             schema:
@@ -643,7 +679,7 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
  * /api/users/{userId}:
  *   put:
  *     summary: Partially update a user
- *     description: Customers may update their own account; admins may update any account. Only admins may change a role. Passwords and password hashes are never returned.
+ *     description: Customers may update their own account; admins may update any account. Every update requires the authenticated user's current password. Only admins may change a role. Passwords and password hashes are never returned.
  *     tags:
  *       - Users
  *     security:
@@ -670,7 +706,7 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
  *             schema:
  *               $ref: '#/components/schemas/UserResponse'
  *       400:
- *         description: Invalid user ID or update data
+ *         description: Invalid user ID or update data, or missing current password
  *         content:
  *           application/json:
  *             schema:
@@ -682,7 +718,7 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
  *             schema:
  *               $ref: '#/components/schemas/UserError'
  *       403:
- *         description: Customer attempted to update another user or change a role
+ *         description: Incorrect current password, or customer attempted to update another user or change a role
  *         content:
  *           application/json:
  *             schema:
