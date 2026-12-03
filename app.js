@@ -2,7 +2,7 @@ import express from 'express';
 import Path from 'path';
 import { fileURLToPath } from 'url';
 import pkg from './package.json' with { type: 'json' };
-import session from 'express-session'; 
+import session from 'express-session';
 import globalMiddleware from './src/middleware/global.js';
 import { loadSessionUser } from './src/middleware/auth.js';
 import routes from './src/routes/router.js';
@@ -51,9 +51,10 @@ app.use(session({
         mongoUrl: process.env.MONGODB_URI,
         dbName: process.env.MONGODB_DB_NAME || DEFAULT_DATABASE_NAME,
         collectionName: SESSION_COLLECTION_NAME,
-        ttl: 60 * 60 * 24 
+        ttl: 60 * 60 * 24,
+        autoRemove: process.env.NODE_ENV === 'test' ? 'disabled' : 'native'
     }),
-    cookie: { 
+    cookie: {
         maxAge: 60 * 60 * 1000,
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',

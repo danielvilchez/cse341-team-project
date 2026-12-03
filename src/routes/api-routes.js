@@ -157,17 +157,23 @@ const router = Router();
  *           required:
  *             - page
  *             - limit
- *             - total
+ *             - totalItems
  *             - totalPages
+ *             - hasNextPage
+ *             - hasPreviousPage
  *           properties:
  *             page:
  *               type: integer
  *             limit:
  *               type: integer
- *             total:
+ *             totalItems:
  *               type: integer
  *             totalPages:
  *               type: integer
+ *             hasNextPage:
+ *               type: boolean
+ *             hasPreviousPage:
+ *               type: boolean
  *     UserResponse:
  *       type: object
  *       required:
@@ -235,23 +241,102 @@ const router = Router();
  * @swagger
  * /api/bookings:
  *   get:
- *     summary: List all bookings
+ *     summary: List bookings with pagination and filters
+ *     description: Returns bookings ordered by creation date, newest first. Supports filtering by ticket class and booking creation date range.
  *     tags:
  *       - Bookings
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         required: false
+ *         description: Page number to retrieve
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         required: false
+ *         description: Number of bookings per page (maximum 100)
+ *         schema:
+ *           type: integer
+ *           minimum: 1
+ *           maximum: 100
+ *           default: 10
+ *       - in: query
+ *         name: ticketClass
+ *         required: false
+ *         description: Filter bookings by ticket class
+ *         schema:
+ *           type: string
+ *           enum:
+ *             - standard
+ *             - premium
+ *             - first
+ *       - in: query
+ *         name: startDate
+ *         required: false
+ *         description: Include bookings created on or after this date (YYYY-MM-DD)
+ *         schema:
+ *           type: string
+ *           format: date
+ *       - in: query
+ *         name: endDate
+ *         required: false
+ *         description: Include bookings created on or before this date (YYYY-MM-DD)
+ *         schema:
+ *           type: string
+ *           format: date
  *     responses:
  *       200:
- *         description: Bookings retrieved successfully
+ *         description: Filtered bookings retrieved successfully
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               required:
- *                 - bookings
+ *                 - data
+ *                 - meta
  *               properties:
- *                 bookings:
+ *                 data:
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/Booking'
+ *                 meta:
+ *                   type: object
+ *                   properties:
+ *                     page:
+ *                       type: integer
+ *                     limit:
+ *                       type: integer
+ *                     total:
+ *                       type: integer
+ *                     totalPages:
+ *                       type: integer
+ *                     sort:
+ *                       type: string
+ *                       example: createdAt
+ *                     order:
+ *                       type: string
+ *                       example: desc
+ *                     filters:
+ *                       type: object
+ *                       properties:
+ *                         ticketClass:
+ *                           type: string
+ *                           nullable: true
+ *                         startDate:
+ *                           type: string
+ *                           nullable: true
+ *                         endDate:
+ *                           type: string
+ *                           nullable: true
+ *       400:
+ *         description: Invalid pagination or filter parameters
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       500:
  *         description: Failed to fetch bookings
  *         content:
@@ -483,7 +568,7 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  * /api/users:
  *   get:
  *     summary: List users visible to the authenticated user
- *     description: Admins receive all users. Customers receive only their own user record. Passwords and password hashes are never returned.
+ *     description: Admin results are sorted by username, including search results. Customers receive only their own record on page 1 regardless of the requested page or search. Passwords and password hashes are never returned.
  *     tags:
  *       - Users
  *     security:
@@ -503,14 +588,16 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *         schema:
  *           type: integer
  *           minimum: 1
+ *           default: 1
  *       - in: query
  *         name: limit
  *         required: false
- *         description: Page size; defaults to 25 and cannot exceed 100.
+ *         description: Page size; defaults to 10 and cannot exceed 50.
  *         schema:
  *           type: integer
  *           minimum: 1
- *           maximum: 100
+ *           maximum: 50
+ *           default: 10
  *     responses:
  *       200:
  *         description: Safe user records and pagination metadata
