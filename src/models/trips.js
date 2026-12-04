@@ -4,8 +4,17 @@ export async function getTripById(id) {
   return trip.findOne({ id }).lean();
 }
 
-export async function getAllTrips() {
-  return trip.find({}).lean();
+export async function getAllTrips({ filter = {}, page = 1, limit = 10, sort = 'name', order = 'asc' }) {
+  const skip = (page - 1) * limit;
+  const sortOrder = order === 'desc' ? -1 : 1;
+  const sortOptions = { [sort]: sortOrder };
+
+  const [trips, totalItems] = await Promise.all([
+    trip.find(filter).sort(sortOptions).skip(skip).limit(limit).lean(),
+    trip.countDocuments(filter)
+  ]);
+
+  return { trips, totalItems };
 }
 
 export async function getTripRegions() {
