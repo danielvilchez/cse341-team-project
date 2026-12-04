@@ -128,6 +128,28 @@ const getUsersHandler = async (req, res) => {
     }
 };
 
+const getUserByIdHandler = async (req, res) => {
+    if (!req.user) {
+        return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    const { userId } = req.params;
+    if (!mongoose.isValidObjectId(userId)) {
+        return res.status(400).json({ message: 'Invalid user data.' });
+    }
+
+    try {
+        const user = await findUserById(userId);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        return res.status(200).json({ user: toSafeUser(user) });
+    } catch (error) {
+        return handleUserError(error, res, 'fetching user');
+    }
+};
+
 const updateUserHandler = async (req, res) => {
     if (!req.user) {
         return res.status(401).json({ message: 'Authentication required' });
@@ -301,6 +323,7 @@ const deleteUserHandler = async (req, res) => {
 
 export {
     getUsersHandler,
+    getUserByIdHandler,
     updateUserHandler,
     deleteUserHandler
 };
