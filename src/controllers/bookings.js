@@ -4,6 +4,8 @@ import {
     createBooking,
     getBookingById,
     getPaginatedBookings,
+    updateBooking,
+    deleteBooking,
     getBookingsByPassengerEmail
 } from '../models/bookings.js';
 
@@ -157,6 +159,106 @@ const getMyBookingsHandler = async (req, res) => {
     }
 };
 
+// Update an existing booking
+const updateBookingHandler = async (req, res) => {
+    try {
+        const { bookingId } = req.params;
+
+        const booking = await getBookingById(bookingId);
+
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found' });
+        }
+
+        // Customers can only update their own bookings.
+        if (req.user.role !== 'admin') {
+            const user = await findUserById(req.user.id);
+
+            if (!user) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const ownsBooking = booking.passengers.some(
+                (passenger) =>
+                    passenger.email.toLowerCase() === user.email.toLowerCase()
+            );
+
+            if (!ownsBooking) {
+                return res.status(403).json({ error: 'Forbidden' });
+            }
+        }
+
+        const allowedFields = [
+            'scheduleId',
+            'tripId',
+            'ticketClass',
+            'selectedDay',
+            'passengers'
+        ];
+
+        const updates = {};
+
+        for (const field of allowedFields) {
+            if (Object.prototype.hasOwnProperty.call(req.body || {}, field)) {
+                updates[field] = req.body[field];
+            }
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({ error: 'No valid fields provided' });
+        }
+
+        const updatedBooking = await updateBooking(bookingId, updates);
+
+        return res.status(200).json({ booking: updatedBooking });
+    } catch (error) {
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({ error: 'Invalid booking data' });
+        }
+
+        console.error('Error updating booking:', error);
+        return res.status(500).json({ error: 'Failed to update booking' });
+    }
+};
+
+// Delete an existing booking
+const deleteBookingHandler = async (req, res) => {
+    try {
+        const { bookingId } = req.params;
+
+        const booking = await getBookingById(bookingId);
+
+        if (!booking) {
+            return res.status(404).json({ error: 'Booking not found' });
+        }
+
+        // Customers can only delete their own bookings.
+        if (req.user.role !== 'admin') {
+            const user = await findUserById(req.user.id);
+
+            if (!user) {
+                return res.status(401).json({ error: 'Authentication required' });
+            }
+
+            const ownsBooking = booking.passengers.some(
+                (passenger) =>
+                    passenger.email.toLowerCase() === user.email.toLowerCase()
+            );
+
+            if (!ownsBooking) {
+                return res.status(403).json({ error: 'Forbidden' });
+            }
+        }
+
+        await deleteBooking(bookingId);
+
+        return res.status(204).send();
+    } catch (error) {
+        console.error('Error deleting booking:', error);
+        return res.status(500).json({ error: 'Failed to delete booking' });
+    }
+};
+
 const bookingsAdminPage = (req, res) => {
     return res.status(200).render('bookings', {
         title: 'Bookings Admin'
@@ -249,6 +351,8 @@ export {
     getAllBookingsHandler,
     getBookingByIdHandler,
     getMyBookingsHandler,
+    updateBookingHandler,
+    deleteBookingHandler,
     bookingsAdminPage,
     bookingPage,
     processBookingRequest,
