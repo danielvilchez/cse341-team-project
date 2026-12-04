@@ -4,101 +4,13 @@ import { getDb } from "../db/connect.js";
 // --- API Controllers ---
 export async function getTripsApi(req, res) {
   try {
-    // 1. Parse and validate pagination
-    const parsePositiveInteger = (value, defaultValue) => {
-      if (value === undefined) return defaultValue;
-      if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
-      const parsed = Number(value);
-      if (!Number.isInteger(parsed) || parsed < 1) return null;
-      return parsed;
-    };
-
-    const page = parsePositiveInteger(req.query.page, 1);
-    const limit = parsePositiveInteger(req.query.limit, 10);
-
-    if (page === null || limit === null || limit > 50) {
-      return res.status(400).json({ 
-        errors: [{ message: "page and limit must be valid positive numbers. Maximum limit is 50." }] 
-      });
-    }
-
-    // 2. Validate sort field and order
-    const allowedSortFields = ['name', 'duration', 'distance', 'price'];
-    if (req.query.sort && !allowedSortFields.includes(req.query.sort)) {
-      return res.status(400).json({ 
-        errors: [{ message: "sort field is not supported." }] 
-      });
-    }
-    const sort = req.query.sort || 'name';
-
-    const allowedOrders = ['asc', 'desc'];
-    if (req.query.order && !allowedOrders.includes(req.query.order)) {
-      return res.status(400).json({ 
-        errors: [{ message: "order must be either 'asc' or 'desc'." }] 
-      });
-    }
-    const order = req.query.order || 'asc';
-
-    // 3. Build the filter object
-    const filter = {};
-    
-    if (req.query.region) {
-      filter.region = req.query.region;
-    }
-    
-    if (req.query.season) {
-      filter.bestSeason = req.query.season;
-    }
-
-    // 4. Handle text search (q) — escape regex metacharacters
-    if (req.query.q) {
-      const searchText = req.query.q.trim();
-      if (searchText.length > 0) {
-        const escapedSearch = searchText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        filter.$or = [
-          { name: { $regex: escapedSearch, $options: 'i' } },
-          { description: { $regex: escapedSearch, $options: 'i' } }
-        ];
-      }
-    }
-
-    // 5. Fetch data from the model
-    const { trips, totalItems } = await getAllTrips({ 
-      filter, 
-      page, 
-      limit, 
-      sort, 
-      order 
-    });
-
-    // 6. Calculate pagination metadata
-    const totalPages = Math.ceil(totalItems / limit);
-    
-    // 7. Send the response
-    return res.status(200).json({
-      data: trips,
-      query: {
-        q: req.query.q || null,
-        region: req.query.region || null,
-        season: req.query.season || null,
-        sort,
-        order
-      },
-      pagination: {
-        page,
-        limit,
-        totalItems,
-        totalPages,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1
-      }
-    });
+    const trips = await getAllTrips();
+    return res.status(200).json(trips);
   } catch (error) {
     console.error("DATABASE ERROR:", error);
     return res.status(500).json({ message: "Internal server error" });
   }
 }
-
 
 export async function getTripByIdApi(req, res) {
   try {
