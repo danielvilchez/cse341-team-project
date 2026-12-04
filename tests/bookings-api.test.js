@@ -39,9 +39,9 @@ describe('Bookings API', () => {
     expect(savedBooking).not.toBeNull();
   });
 
-  test('POST /book creates a booking, ignores client-provided id and redirects (302)', async () => {
+  test('POST /trips/book creates a booking, ignores client-provided id and redirects (302)', async () => {
     const response = await request(app)
-      .post('/book')
+      .post('/trips/book')
       .send({ ...bookingRequest, id: 'CLIENT-PROVIDED-ID' });
 
     expect(response.status).toBe(302);
@@ -77,9 +77,9 @@ describe('Bookings API', () => {
     expect(response.body).toEqual({ error: 'Invalid booking data' });
   });
 
-  test('POST /api/bookings rejects invalid booking data', async () => {
+  test('POST /trips/book rejects invalid booking data', async () => {
     const response = await request(app)
-      .post('/book')
+      .post('/trips/book')
       .send({ ...bookingRequest, ticketClass: 'economy' });
 
     expect(response.status).toBe(400);
@@ -95,9 +95,9 @@ describe('Bookings API', () => {
     expect(response.body).toEqual({ error: 'Invalid booking data' });
   })
 
-  test('POST /book rejects invalid tickets', async () => {
+  test('POST /trips/book rejects invalid tickets', async () => {
      const response = await request(app)
-      .post('/book')
+      .post('/trips/book')
       .send({ ...bookingRequest, selectedDay:"wednesday" ,ticketClass: 'premium' });
 
     expect(response.status).toBe(400);
@@ -116,9 +116,9 @@ describe('Bookings API', () => {
     expect(await getDb().collection('bookings').countDocuments()).toBe(0);
   })
 
-  test('POST /book rejects invalid days', async () => {
+  test('POST /trips/book rejects invalid days', async () => {
      const response = await request(app)
-      .post('/book')
+      .post('/trips/book')
       //The day is named 'wersday' instead of 'wednesday' on purpose so that
       //we can test what happens if the user uses a day that does not exist
       .send({ ...bookingRequest, selectedDay:"wersday"});
