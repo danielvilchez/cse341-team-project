@@ -4,7 +4,7 @@ const getTicketClasses = async (req, res) => {
   const { day } = req.query;
 
   //This prevents repeted parameters like ?day=monday&day=tuesday
-  if (typeof day !== "string") {
+  if (day && typeof day !== "string") {
     return res.status(400).json({message:"Invalid day parameter"})
   }
 

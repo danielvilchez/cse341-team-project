@@ -3,7 +3,7 @@ import request from "supertest";
 import app from "../app.js";
 
 describe("Ticket classes API", async () => {
-    
+
     // ticket-classes api
     test("GET /api/ticket-classes retrieves all ticket class with status 200", async ()=> {
         const response = await request(app).get("/api/ticket-classes");
@@ -12,7 +12,7 @@ describe("Ticket classes API", async () => {
         //reponse is JSON?
         expect(response.status).toBe(200);
         expect(response.headers["content-type"]).toContain("application/json");
-    
+
         //is array? retrieves more than 1 element?
         expect(Array.isArray(response.body)).toBe(true);
         expect(response.body.length).toBeGreaterThan(1);
@@ -47,7 +47,7 @@ describe("Ticket classes API", async () => {
         //reponse is JSON?
         expect(response.status).toBe(200);
         expect(response.headers["content-type"]).toContain("application/json");
-        
+
         //is array? retrieves more than 1 element?
         expect(Array.isArray(response.body)).toBe(true);
         expect(response.body.length).toBeGreaterThan(1);
@@ -63,4 +63,40 @@ describe("Ticket classes API", async () => {
         }
 
     })
+
+    //test ticket-classes with unavailble days
+    //Helps to check that the response does not include a ticket classes
+    //where the day does not match the query
+    test("GET /api/ticket-classes?day=tuesday retrieves only valid tickets", async () => {
+      const response = await request(app).get("/api/ticket-classes?day=tuesday");
+
+      //reponse status 200
+      //reponse is JSON?
+      expect(response.status).toBe(200);
+      expect(response.headers["content-type"]).toContain("application/json");
+
+      //is array? retrieves more than 1 element?
+      expect(Array.isArray(response.body)).toBe(true);
+      expect(response.body.length).toBeGreaterThan(1);
+
+      //properties
+      for (const ticketClass of response.body) {
+          //test ticketClass include all the properties
+          expect(ticketClass).toHaveProperty("class");
+          expect(ticketClass).toHaveProperty("name");
+          expect(ticketClass).toHaveProperty("pricePerKm");
+          expect(ticketClass).toHaveProperty("amenities");
+          expect(ticketClass).toHaveProperty("description");
+          expect(ticketClass).toHaveProperty("days");
+
+          //test ticketClass.class & ticketClass.name do not include
+          //an invalid ticket class for tuesdays (for example: "first")
+          expect(ticketClass.class).not.toBe("first");
+          expect(ticketClass.name.toLowerCase()).not.toContain("first");
+
+          //test days include "tuesday"
+          expect(Array.isArray(ticketClass.days)).toBe(true);
+          expect(ticketClass.days).toContain("tuesday");
+      }
+    });
 })
