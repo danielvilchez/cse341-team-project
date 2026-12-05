@@ -37,16 +37,57 @@ const login = async (user) => {
 };
 
 describe('User API routes', () => {
-    test('returns 401 for unauthenticated list, update, and delete requests', async () => {
+    test('returns 401 for unauthenticated list, detail, update, and delete requests', async () => {
         const user = await createAccount('customer');
         const userId = user._id.toString();
 
         await request(app).get('/api/users').expect(401);
+        await request(app).get(`/api/users/${userId}`).expect(401);
         await request(app)
             .put(`/api/users/${userId}`)
             .send({ name: 'Updated Name' })
             .expect(401);
         await request(app).delete(`/api/users/${userId}`).expect(401);
+    });
+
+    test('allows an admin to fetch any user by id without exposing password data', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const customer = await createAccount('customer');
+        const agent = await login(admin);
+
+        const response = await agent.get(`/api/users/${customer._id}`).expect(200);
+
+        expect(response.body).toEqual({
+            user: {
+                id: customer._id.toString(),
+                name: 'customer User',
+                username: 'customer',
+                email: 'customer@example.com',
+                role: 'customer'
+            }
+        });
+        expect(response.body.user).not.toHaveProperty('passwordHash');
+        expect(response.body.user).not.toHaveProperty('password');
+    });
+
+    test('allows a customer to fetch their own record but not another user by id', async () => {
+        const customer = await createAccount('customer');
+        const otherUser = await createAccount('another');
+        const agent = await login(customer);
+
+        const ownResponse = await agent.get(`/api/users/${customer._id}`).expect(200);
+        expect(ownResponse.body.user.id).toBe(customer._id.toString());
+
+        await agent.get(`/api/users/${otherUser._id}`).expect(403);
+    });
+
+    test('returns 400 for a malformed user id and 404 for a well-formed id that does not exist', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const agent = await login(admin);
+        const missingUserId = new mongoose.Types.ObjectId().toString();
+
+        await agent.get('/api/users/not-a-valid-id').expect(400);
+        await agent.get(`/api/users/${missingUserId}`).expect(404);
     });
 
     test.each(['put', 'delete'])(
@@ -286,6 +327,25 @@ describe('User API routes', () => {
             page: 1, limit: 10, totalItems: 1, totalPages: 1,
             hasNextPage: false, hasPreviousPage: false
         });
+    });
+
+    test('returns zeroed metadata when a role filter and search are combined with no matches', async () => {
+        await User.collection.createIndex({ name: 'text', username: 'text', email: 'text' });
+        await createAccount('customer');
+        const admin = await createAccount('admin', 'admin');
+        const agent = await login(admin);
+
+        const response = await agent
+            .get('/api/users')
+            .query({ role: 'admin', q: 'unfindable' })
+            .expect(200);
+
+        expect(response.body.users).toEqual([]);
+        expect(response.body.pagination).toEqual({
+            page: 1, limit: 10, totalItems: 0, totalPages: 0,
+            hasNextPage: false, hasPreviousPage: false
+        });
+        expect(response.body.filters).toEqual({ q: 'unfindable', role: 'admin' });
     });
 
     test('allows a customer to update their own account', async () => {

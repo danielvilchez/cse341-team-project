@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import mongoose from 'mongoose';
 import {
     createUser,
     findUserById
@@ -67,6 +68,21 @@ describe('User API controllers', () => {
         expect(res.json.mock.calls[0][0].users).toHaveLength(2);
         expect(res.json.mock.calls[0][0].pagination.totalItems).toBe(2);
         expect(res.json.mock.calls[0][0].users[0]).not.toHaveProperty('passwordHash');
+    });
+
+    test('returns 404 when the authenticated customer record cannot be found', async () => {
+        // This branch is unreachable over real HTTP: by the time a customer's record is
+        // deleted, invalidateUserSessions() has already ended their session, so the request
+        // never reaches this handler. It is still real, reachable code, so it is covered here
+        // directly against the controller instead of through Supertest.
+        const missingUserId = new mongoose.Types.ObjectId().toString();
+        const req = { user: { id: missingUserId, role: 'customer' }, query: {} };
+        const res = createResponse();
+
+        await getUsersHandler(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(res.json).toHaveBeenCalledWith({ message: 'User not found' });
     });
 
     test('updates a user and refreshes the current session display name', async () => {
