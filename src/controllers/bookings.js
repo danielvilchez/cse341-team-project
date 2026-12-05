@@ -8,6 +8,8 @@ import {
 } from '../models/bookings.js';
 
 import { getTripById } from '../models/trips.js';
+import { getAllTicketClasses, getTicketClassesForDay } from "../models/ticket-classes.js";
+import { getSchedulesByTripId } from '../models/schedules.js';
 
 import { getDb } from '../db/connect.js';
 import { generateBookingCode } from '../includes/helpers.js';
@@ -18,17 +20,68 @@ const createBookingHandler = async (req, res) => {
         const requestBody = req.body || {};
         const bookingData = {
             id: generateBookingCode(),
-            scheduleId: requestBody.scheduleId,
+            scheduleId: parseInt(requestBody.scheduleId),
             tripId: requestBody.tripId,
             ticketClass: requestBody.ticketClass,
             selectedDay: requestBody.selectedDay,
             passengers: requestBody.passengers
         };
 
+        //validate that all fields exist
+        if (!bookingData.scheduleId || !bookingData.tripId || !bookingData.ticketClass
+          || !bookingData.selectedDay || !bookingData.passengers) {
+            const err = new Error("missing a required field!");
+            err.name = "ValidationError";
+            throw err;
+        }
+
+        //valid day?
+        const validDays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        if(!validDays.some(day => day === bookingData.selectedDay)){
+        	const err = new Error("Invalid Day");
+        	err.name = "ValidationError";
+            throw err;
+        }
+        const ticketClasses = await getTicketClassesForDay(bookingData.selectedDay);
+
+        //ticket exist?
+        if(!ticketClasses.some(ticketClass => ticketClass.class === bookingData.ticketClass)){
+          const err = new Error("Invalid ticket class");
+        	err.name = "ValidationError";
+        	throw err;
+        }
+
+        ticketClasses.forEach(ticketClass => {
+        	if(ticketClass.class === bookingData.ticketClass){
+        		//invalidate the request if the ticket class is not available for that day
+        		if(!ticketClass.days.some(day => day === bookingData.selectedDay)){
+        			const err = new Error("Unavailable ticket class");
+        			err.name = "ValidationError";
+        			throw err;
+        		}
+        	}
+        })
+
+        //trip exists?
+        const trip = await getTripById(bookingData.tripId);
+        if (!trip) {
+          const err = new Error("Invalid trip id");
+          err.name = "ValidationError";
+          throw err;
+        }
+
+        //schedule exists?
+        const schedules = await getSchedulesByTripId(bookingData.tripId);
+        if (!schedules || !schedules.some(schedule => schedule.id === bookingData.scheduleId)) {
+          const err = new Error("Invalid schedule id");
+          err.name = "ValidationError";
+          throw err;
+        }
+
         const booking = await createBooking(bookingData);
         return res.status(201).json({ booking });
     } catch (error) {
-        if (error.name === 'ValidationError') {
+      if (error.name === 'ValidationError') {
             return res.status(400).json({ error: 'Invalid booking data' });
         }
 
@@ -181,12 +234,14 @@ const bookingPage = async (req, res, next) => {
             error.status = 404;
             return next(error);
         }
-        const ticketClasses = await db.collection('ticketClasses').find({}).toArray();
+        const ticketClasses = await getAllTicketClasses();
+
         if (ticketClasses.length === 0) {
             const error = new Error('No ticket classes found');
             error.status = 404;
             return next(error);
         }
+
         const ticketOptions = ticketClasses.map((ticketClass) => ({
             class: ticketClass.class,
             name: ticketClass.name,
@@ -198,7 +253,7 @@ const bookingPage = async (req, res, next) => {
         return res.status(200).render('trips/book', {
             title: 'Book Trip',
             schedule,
-            ticketOptions
+            ticketOptions,
         });
     } catch (error) {
         return next(error);
@@ -209,17 +264,71 @@ const processBookingRequest = async (req, res, next) => {
     try {
         const bookingData = {
             id: generateBookingCode(),
-            scheduleId: req.body.scheduleId,
+            scheduleId: parseInt(req.body.scheduleId),
             tripId: req.body.tripId,
             ticketClass: req.body.ticketClass,
             selectedDay: req.body.selectedDay,
             passengers: req.body.passengers
         };
 
+        //validate that all fields exist
+        if (!bookingData.scheduleId || !bookingData.tripId || !bookingData.ticketClass
+          || !bookingData.selectedDay || !bookingData.passengers) {
+            const err = new Error("missing a required field!");
+            err.name = "ValidationError";
+            throw err;
+        }
+
+        //valid day?
+        const validDays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+        if(!validDays.some(day => day === bookingData.selectedDay)){
+        	const err = new Error("Invalid Day");
+        	err.name = "ValidationError";
+            throw err;
+        }
+        const ticketClasses = await getTicketClassesForDay(bookingData.selectedDay);
+
+        //ticket exist?
+        if(!ticketClasses.some(ticketClass => ticketClass.class === bookingData.ticketClass)){
+        	const err = new Error("Invalid ticket class");
+        	err.name = "ValidationError";
+        	throw err;
+        }
+        ticketClasses.forEach(ticketClass => {
+        	if(ticketClass.class === bookingData.ticketClass){
+        		//invalidate the request if the ticket class is not available for that day
+        		if(!ticketClass.days.some(day => day === bookingData.selectedDay)){
+        			const err = new Error("Unavailable ticket class");
+        			err.name = "ValidationError";
+        			throw err;
+        		}
+        	}
+        })
+
+        //trip exists?
+        const trip = await getTripById(bookingData.tripId);
+        if (!trip) {
+          const err = new Error("Invalid trip id");
+          err.name = "ValidationError";
+          throw err;
+        }
+
+        //schedule exists?
+        const schedules = await getSchedulesByTripId(bookingData.tripId);
+        if (!schedules || !schedules.some(schedule => schedule.id === bookingData.scheduleId)) {
+          const err = new Error("Invalid schedule id");
+          err.name = "ValidationError";
+          throw err;
+        }
+
+
         const booking = await createBooking(bookingData);
 
         return res.redirect(302, `/trips/confirmation/${booking.id}`);
     } catch (error) {
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({ error: 'Invalid booking data' });
+        }
         return next(error);
     }
 };

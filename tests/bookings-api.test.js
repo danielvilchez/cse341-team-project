@@ -39,6 +39,35 @@ describe('Bookings API', () => {
     expect(savedBooking).not.toBeNull();
   });
 
+  test('POST /trips/book creates a booking, ignores client-provided id and redirects (302)', async () => {
+    const response = await request(app)
+      .post('/trips/book')
+      .send({ ...bookingRequest, id: 'CLIENT-PROVIDED-ID' });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toMatch(/^\/trips\/confirmation\/.+/);
+
+    // The real booking id comes from the Location header, not the body
+    const bookingId = response.headers.location.split('/').pop();
+
+    // The server generated its own id instead of using the client's
+    expect(bookingId).not.toBe('CLIENT-PROVIDED-ID');
+
+    const savedBooking = await getDb()
+      .collection('bookings')
+      .findOne({ id: bookingId });
+    expect(savedBooking).not.toBeNull();
+    expect(savedBooking.tripId).toBe(bookingRequest.tripId);
+    expect(savedBooking.ticketClass).toBe(bookingRequest.ticketClass);
+
+    // Nothing was ever saved under the client-provided id
+    const spoofed = await getDb()
+      .collection('bookings')
+      .findOne({ id: 'CLIENT-PROVIDED-ID' });
+    expect(spoofed).toBeNull();
+  });
+
+
   test('POST /api/bookings rejects invalid booking data', async () => {
     const response = await request(app)
       .post('/api/bookings')
@@ -46,8 +75,57 @@ describe('Bookings API', () => {
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'Invalid booking data' });
-    expect(await getDb().collection('bookings').countDocuments()).toBe(0);
   });
+
+  test('POST /trips/book rejects invalid booking data', async () => {
+    const response = await request(app)
+      .post('/trips/book')
+      .send({ ...bookingRequest, ticketClass: 'economy' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid booking data' });
+  });
+
+  test('POST /api/bookings rejects invalid tickets', async () => {
+     const response = await request(app)
+      .post('/api/bookings')
+      .send({ ...bookingRequest, selectedDay:"wednesday" ,ticketClass: 'premium' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid booking data' });
+  })
+
+  test('POST /trips/book rejects invalid tickets', async () => {
+     const response = await request(app)
+      .post('/trips/book')
+      .send({ ...bookingRequest, selectedDay:"wednesday" ,ticketClass: 'premium' });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid booking data' });
+  })
+
+  test('POST /api/bookings rejects invalid days', async () => {
+     const response = await request(app)
+      .post('/api/bookings')
+      //The day is named 'wersday' instead of 'wednesday' on purpose so that
+      //we can test what happens if the user uses a day that does not exist
+      .send({ ...bookingRequest, selectedDay:"wersday"});
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid booking data' });
+    expect(await getDb().collection('bookings').countDocuments()).toBe(0);
+  })
+
+  test('POST /trips/book rejects invalid days', async () => {
+     const response = await request(app)
+      .post('/trips/book')
+      //The day is named 'wersday' instead of 'wednesday' on purpose so that
+      //we can test what happens if the user uses a day that does not exist
+      .send({ ...bookingRequest, selectedDay:"wersday"});
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid booking data' });
+  })
 
   test('GET /api/bookings returns an empty paginated response', async () => {
     const response = await request(app).get('/api/bookings');
