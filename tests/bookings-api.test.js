@@ -296,6 +296,94 @@ describe('Bookings API', () => {
     expect(response.body).toHaveProperty('error');
   });
 
+
+  test('GET /api/bookings returns no results when filters have no matches', async () => {
+    await getDb().collection('bookings').insertMany([
+      {
+        ...bookingRequest,
+        id: 'JR-STANDARD-01',
+        ticketClass: 'standard',
+        createdAt: new Date('2026-01-10T12:00:00.000Z')
+      },
+      {
+        ...bookingRequest,
+        id: 'JR-PREMIUM-01',
+        ticketClass: 'premium',
+        createdAt: new Date('2026-01-11T12:00:00.000Z')
+      }
+    ]);
+
+    const response = await request(app)
+      .get('/api/bookings?ticketClass=first');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.meta).toEqual({
+      page: 1,
+      limit: 10,
+      total: 0,
+      totalPages: 0,
+      sort: 'createdAt',
+      order: 'desc',
+      filters: {
+        ticketClass: 'first',
+        startDate: null,
+        endDate: null
+      }
+    });
+  });
+
+  test('GET /api/bookings returns the remaining booking on the last page', async () => {
+    const bookings = Array.from({ length: 5 }, (_, index) => ({
+      ...bookingRequest,
+      id: `JR-PAGE-${index + 1}`,
+      createdAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`)
+    }));
+
+    await getDb().collection('bookings').insertMany(bookings);
+
+    const response = await request(app)
+      .get('/api/bookings?page=3&limit=2');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('JR-PAGE-1');
+    expect(response.body.meta).toEqual({
+      page: 3,
+      limit: 2,
+      total: 5,
+      totalPages: 3,
+      sort: 'createdAt',
+      order: 'desc',
+      filters: emptyFilters
+    });
+  });
+
+  test('GET /api/bookings returns an empty page when the requested page exceeds the total pages', async () => {
+    const bookings = Array.from({ length: 5 }, (_, index) => ({
+      ...bookingRequest,
+      id: `JR-OUT-OF-RANGE-${index + 1}`,
+      createdAt: new Date(`2026-01-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`)
+    }));
+
+    await getDb().collection('bookings').insertMany(bookings);
+
+    const response = await request(app)
+      .get('/api/bookings?page=4&limit=2');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.meta).toEqual({
+      page: 4,
+      limit: 2,
+      total: 5,
+      totalPages: 3,
+      sort: 'createdAt',
+      order: 'desc',
+      filters: emptyFilters
+    });
+  });
+
   test('GET /api/bookings/:bookingId returns the matching booking', async () => {
     const createdResponse = await request(app)
       .post('/api/bookings')
