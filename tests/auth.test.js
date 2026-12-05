@@ -107,7 +107,9 @@ describe('User registration', () => {
         expect(response.status).toBe(302);
         expect(response.headers.location).toBe('/login');
 
-        const savedUser = await User.findOne({ email: validRegistration.email }).populate('role');
+        const savedUser = await User.findOne({ email: validRegistration.email })
+            .select('+search')
+            .populate('role');
         expect(savedUser).not.toBeNull();
         expect(savedUser).toMatchObject({
             name: validRegistration.name,
@@ -115,6 +117,11 @@ describe('User registration', () => {
             email: validRegistration.email
         });
         expect(savedUser.role.name).toBe('customer');
+        expect(savedUser.search).toEqual([
+            'new user',
+            'newuser',
+            'newuser@example.com'
+        ]);
         expect(savedUser.passwordHash).not.toBe(validRegistration.password);
         await expect(verifyPassword(validRegistration.password, savedUser.passwordHash))
             .resolves.toBe(true);
