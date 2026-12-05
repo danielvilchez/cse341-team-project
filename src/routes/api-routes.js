@@ -22,6 +22,7 @@ import { getSchedulesByTrip } from "../controllers/schedules.js";
 
 import {
     getUsersHandler,
+    getUserByIdHandler,
     updateUserHandler,
     deleteUserHandler
 } from "../controllers/users.js"
@@ -732,6 +733,64 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *               $ref: '#/components/schemas/UserError'
  */
 router.get("/api/users", requireApiLogin, getUsersHandler);
+
+/**
+ * @swagger
+ * /api/users/{userId}:
+ *   get:
+ *     summary: Get a single user by id
+ *     description: Admins may look up any user. Customers may only look up their own account; requesting another user's id returns 403. Passwords and password hashes are never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - sessionCookie: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         description: MongoDB ID of the user to retrieve
+ *         schema:
+ *           type: string
+ *           pattern: '^[a-fA-F0-9]{24}$'
+ *     responses:
+ *       200:
+ *         description: Safe user record
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserResponse'
+ *       400:
+ *         description: Invalid user ID
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       403:
+ *         description: A customer requested another user's id
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       404:
+ *         description: User not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       500:
+ *         description: Unexpected server or database error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ */
+router.get("/api/users/:userId", requireApiLogin, requireUserOwnerOrAdmin, getUserByIdHandler);
 
 /**
  * @swagger
