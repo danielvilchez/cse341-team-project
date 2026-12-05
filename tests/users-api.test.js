@@ -329,6 +329,25 @@ describe('User API routes', () => {
         });
     });
 
+    test('returns zeroed metadata when a role filter and search are combined with no matches', async () => {
+        await User.collection.createIndex({ name: 'text', username: 'text', email: 'text' });
+        await createAccount('customer');
+        const admin = await createAccount('admin', 'admin');
+        const agent = await login(admin);
+
+        const response = await agent
+            .get('/api/users')
+            .query({ role: 'admin', q: 'unfindable' })
+            .expect(200);
+
+        expect(response.body.users).toEqual([]);
+        expect(response.body.pagination).toEqual({
+            page: 1, limit: 10, totalItems: 0, totalPages: 0,
+            hasNextPage: false, hasPreviousPage: false
+        });
+        expect(response.body.filters).toEqual({ q: 'unfindable', role: 'admin' });
+    });
+
     test('allows a customer to update their own account', async () => {
         const customer = await createAccount('customer');
         const agent = await login(customer);
