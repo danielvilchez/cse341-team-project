@@ -22,9 +22,12 @@ import { getSchedulesByTrip } from "../controllers/schedules.js";
 
 import {
     getUsersHandler,
+    getUserByIdHandler,
     updateUserHandler,
     deleteUserHandler
 } from "../controllers/users.js"
+
+import { getTicketClasses } from "../controllers/ticket-classes.js";
 
 const router = Router();
 
@@ -149,6 +152,7 @@ const router = Router();
  *       required:
  *         - users
  *         - pagination
+ *         - filters
  *       properties:
  *         users:
  *           type: array
@@ -176,6 +180,26 @@ const router = Router();
  *               type: boolean
  *             hasPreviousPage:
  *               type: boolean
+ *         filters:
+ *           type: object
+ *           description: Applied filters; both values are null for customers because their requested filters are ignored.
+ *           required:
+ *             - q
+ *             - role
+ *           properties:
+ *             q:
+ *               type: string
+ *               nullable: true
+ *               description: Search text with surrounding whitespace removed, or null when no text filter is applied.
+ *               example: '"Joao Silva"'
+ *             role:
+ *               type: string
+ *               nullable: true
+ *               enum:
+ *                 - admin
+ *                 - customer
+ *                 - null
+ *               description: Applied role filter, or null when no role filter is applied.
  *     UserResponse:
  *       type: object
  *       required:
@@ -186,8 +210,16 @@ const router = Router();
  *     UserUpdateRequest:
  *       type: object
  *       additionalProperties: false
- *       description: Partial update. Omitted fields remain unchanged; an empty object is allowed.
+ *       description: Partial update. Omitted fields remain unchanged; currentPassword is always required.
+ *       required:
+ *         - currentPassword
  *       properties:
+ *         currentPassword:
+ *           type: string
+ *           format: password
+ *           minLength: 1
+ *           writeOnly: true
+ *           description: Current password of the authenticated user, required to confirm changes.
  *         name:
  *           type: string
  *           minLength: 1
@@ -506,6 +538,61 @@ router.delete(
     deleteBookingHandler
 );
 
+//Ticket Classes
+/**
+ * @openapi
+ * /api/ticket-classes:
+ *   get:
+ *     summary: Get ticket classes
+ *     description: Returns all ticket classes, or only those available on a specific day when the day query parameter is provided. The days field is optional and is only present when the class is limited to specific days.
+ *     tags:
+ *       - Ticket Classes
+ *     parameters:
+ *       - in: query
+ *         name: day
+ *         required: false
+ *         description: Day of the week to filter ticket classes
+ *         schema:
+ *           type: string
+ *           enum:
+ *             - monday
+ *             - tuesday
+ *             - wednesday
+ *             - thursday
+ *             - friday
+ *             - saturday
+ *             - sunday
+ *     responses:
+ *       200:
+ *         description: A list of ticket classes
+ *         content:
+ *           application/json:
+ *             example:
+ *               - class: "first"
+ *                 name: "First Class"
+ *                 pricePerKm: 250
+ *                 amenities:
+ *                   - "Private compartment"
+ *                   - "Multi-course meal"
+ *                   - "Champagne service"
+ *                   - "Priority boarding"
+ *                   - "Souvenir gift"
+ *                 description: "Ultimate luxury with private seating and full dining service"
+ *       400:
+ *         description: Invalid day in query named 'day'
+ *         content:
+ *           application/json:
+ *             example:
+ *               message: "Invalid day in query named 'day'"
+ *       500:
+ *         description: Error fetching ticket classes
+ *         content:
+ *           application/json:
+ *             example:
+ *               message: "Error fetching ticket classes"
+ */
+router.get("/api/ticket-classes", getTicketClasses);
+
 // Trains API
 router.get("/api/trains", trainsApi);
 
@@ -584,7 +671,7 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  * /api/users:
  *   get:
  *     summary: List users visible to the authenticated user
- *     description: Admin results are sorted by username, including search results. Customers receive only their own record on page 1 regardless of the requested page or search. Passwords and password hashes are never returned.
+ *     description: Admin results are sorted by username. Customers receive only their own record on page 1 regardless of valid page, search, or role filters. Passwords and password hashes are never returned.
  *     tags:
  *       - Users
  *     security:
@@ -593,10 +680,17 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *       - in: query
  *         name: q
  *         required: false
- *         description: Text search across name, username, and email. Search is applied to admin results; customers still receive only their own record.
+ *         description: Case- and accent-insensitive substring search across name, username, and email. Unquoted terms match any term; double quotes surrounding the entire query match a phrase in one field. Empty quotes mean no search.
  *         schema:
  *           type: string
  *           maxLength: 100
+ *       - in: query
+ *         name: role
+ *         required: false
+ *         description: Filter admin results by role.
+ *         schema:
+ *           type: string
+ *           enum: [admin, customer]
  *       - in: query
  *         name: page
  *         required: false
@@ -622,7 +716,7 @@ router.get("/api/trips/:id/schedules", getSchedulesByTrip);
  *             schema:
  *               $ref: '#/components/schemas/UserListResponse'
  *       400:
- *         description: Invalid search or pagination parameters
+ *         description: Invalid search, role, or pagination parameters
  *         content:
  *           application/json:
  *             schema:
@@ -657,9 +751,67 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
 /**
  * @swagger
  * /api/users/{userId}:
+ *   get:
+ *     summary: Get a single user by id
+ *     description: Admins may look up any user. Customers may only look up their own account; requesting another user's id returns 403. Passwords and password hashes are never returned.
+ *     tags:
+ *       - Users
+ *     security:
+ *       - sessionCookie: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         description: MongoDB ID of the user to retrieve
+ *         schema:
+ *           type: string
+ *           pattern: '^[a-fA-F0-9]{24}$'
+ *     responses:
+ *       200:
+ *         description: Safe user record
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserResponse'
+ *       400:
+ *         description: Invalid user ID
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       403:
+ *         description: A customer requested another user's id
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       404:
+ *         description: User not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ *       500:
+ *         description: Unexpected server or database error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/UserError'
+ */
+router.get("/api/users/:userId", requireApiLogin, requireUserOwnerOrAdmin, getUserByIdHandler);
+
+/**
+ * @swagger
+ * /api/users/{userId}:
  *   put:
  *     summary: Partially update a user
- *     description: Customers may update their own account; admins may update any account. Only admins may change a role. Passwords and password hashes are never returned.
+ *     description: Customers may update their own account; admins may update any account. Every update requires the authenticated user's current password. Only admins may change a role. Passwords and password hashes are never returned.
  *     tags:
  *       - Users
  *     security:
@@ -686,7 +838,7 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
  *             schema:
  *               $ref: '#/components/schemas/UserResponse'
  *       400:
- *         description: Invalid user ID or update data
+ *         description: Invalid user ID or update data, or missing current password
  *         content:
  *           application/json:
  *             schema:
@@ -698,7 +850,7 @@ router.get("/api/users", requireApiLogin, getUsersHandler);
  *             schema:
  *               $ref: '#/components/schemas/UserError'
  *       403:
- *         description: Customer attempted to update another user or change a role
+ *         description: Incorrect current password, or customer attempted to update another user or change a role
  *         content:
  *           application/json:
  *             schema:

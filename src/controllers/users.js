@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import {
     countUsers,
+    createUsersFilter,
     findUserPasswordHashById,
     findUserById,
     findUsersPage,
@@ -9,6 +10,7 @@ import {
     verifyPassword
 } from '../models/users.js';
 import { invalidateUserSessions } from '../db/sessions.js';
+import { parseUserSearch } from '../models/user-search.js';
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
@@ -69,6 +71,7 @@ const getUsersHandler = async (req, res) => {
 
     try {
         const searchValue = req.query.q ?? '';
+        const role = req.query.role;
         const pageValue = req.query.page;
         const limitValue = req.query.limit;
         const page = pageValue === undefined ? 1 : parsePositiveInteger(pageValue);
@@ -79,6 +82,7 @@ const getUsersHandler = async (req, res) => {
         if (
             typeof searchValue !== 'string' ||
             searchValue.length > MAX_SEARCH_LENGTH ||
+            (role !== undefined && !['admin', 'customer'].includes(role)) ||
             page === null ||
             limit === null ||
             limit > MAX_PAGE_SIZE ||
@@ -87,16 +91,21 @@ const getUsersHandler = async (req, res) => {
             return res.status(400).json({ message: 'Invalid user search or pagination parameters.' });
         }
 
-        const search = searchValue.trim();
+        const terms = parseUserSearch(searchValue);
+        if (terms === null) {
+            return res.status(400).json({ message: 'Invalid user search or pagination parameters.' });
+        }
         if (req.user.role === 'admin') {
+            const filter = await createUsersFilter({ terms, role });
             const [users, totalItems] = await Promise.all([
-                findUsersPage({ search, page, limit }),
-                countUsers(search)
+                findUsersPage({ filter, page, limit }),
+                countUsers(filter)
             ]);
 
             return res.status(200).json({
                 users: users.map(toSafeUser),
-                pagination: paginationMetadata(page, limit, totalItems)
+                pagination: paginationMetadata(page, limit, totalItems),
+                filters: { q: terms.length ? searchValue.trim() : null, role: role ?? null }
             });
         }
 
@@ -108,13 +117,36 @@ const getUsersHandler = async (req, res) => {
 
             return res.status(200).json({
                 users: [toSafeUser(user)],
-                pagination: paginationMetadata(1, limit, 1)
+                pagination: paginationMetadata(1, limit, 1),
+                filters: { q: null, role: null }
             });
         }
 
         return res.status(403).json({ message: 'Forbidden' });
     } catch (error) {
         return handleUserError(error, res, 'fetching users');
+    }
+};
+
+const getUserByIdHandler = async (req, res) => {
+    if (!req.user) {
+        return res.status(401).json({ message: 'Authentication required' });
+    }
+
+    const { userId } = req.params;
+    if (!mongoose.isValidObjectId(userId)) {
+        return res.status(400).json({ message: 'Invalid user data.' });
+    }
+
+    try {
+        const user = await findUserById(userId);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        return res.status(200).json({ user: toSafeUser(user) });
+    } catch (error) {
+        return handleUserError(error, res, 'fetching user');
     }
 };
 
@@ -133,7 +165,7 @@ const updateUserHandler = async (req, res) => {
         return res.status(400).json({ message: 'Invalid user data.' });
     }
 
-    const allowedFields = ['name', 'username', 'email', 'password', 'role'];
+    const allowedFields = ['name', 'username', 'email', 'password', 'role', 'currentPassword'];
     if (Object.keys(updates).some((field) => !allowedFields.includes(field))) {
         return res.status(400).json({ message: 'Invalid user data.' });
     }
@@ -143,6 +175,10 @@ const updateUserHandler = async (req, res) => {
         req.user.role !== 'admin'
     ) {
         return res.status(403).json({ message: 'Forbidden' });
+    }
+
+    if (typeof updates.currentPassword !== 'string' || !updates.currentPassword) {
+        return res.status(400).json({ message: 'Current password is required.' });
     }
 
     const normalizedUpdates = {};
@@ -181,6 +217,16 @@ const updateUserHandler = async (req, res) => {
     }
 
     try {
+        const passwordHash = await findUserPasswordHashById(req.user.id);
+        if (!passwordHash) {
+            return res.status(401).json({ message: 'Authentication required' });
+        }
+
+        const passwordMatches = await verifyPassword(updates.currentPassword, passwordHash);
+        if (!passwordMatches) {
+            return res.status(403).json({ message: 'Current password is incorrect.' });
+        }
+
         const roleIsBeingChanged = Object.prototype.hasOwnProperty.call(
             normalizedUpdates,
             'role'
@@ -277,6 +323,7 @@ const deleteUserHandler = async (req, res) => {
 
 export {
     getUsersHandler,
+    getUserByIdHandler,
     updateUserHandler,
     deleteUserHandler
 };

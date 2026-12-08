@@ -8,6 +8,8 @@ import {
     updateUserById
 } from '../src/models/users.js';
 import User from '../src/models/schemas/users.js';
+import { getDb } from '../src/db/connect.js';
+import { migrateUserSearch } from '../src/db/user-search-migration.js';
 
 const password = 'TestPassword123';
 
@@ -35,16 +37,57 @@ const login = async (user) => {
 };
 
 describe('User API routes', () => {
-    test('returns 401 for unauthenticated list, update, and delete requests', async () => {
+    test('returns 401 for unauthenticated list, detail, update, and delete requests', async () => {
         const user = await createAccount('customer');
         const userId = user._id.toString();
 
         await request(app).get('/api/users').expect(401);
+        await request(app).get(`/api/users/${userId}`).expect(401);
         await request(app)
             .put(`/api/users/${userId}`)
             .send({ name: 'Updated Name' })
             .expect(401);
         await request(app).delete(`/api/users/${userId}`).expect(401);
+    });
+
+    test('allows an admin to fetch any user by id without exposing password data', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const customer = await createAccount('customer');
+        const agent = await login(admin);
+
+        const response = await agent.get(`/api/users/${customer._id}`).expect(200);
+
+        expect(response.body).toEqual({
+            user: {
+                id: customer._id.toString(),
+                name: 'customer User',
+                username: 'customer',
+                email: 'customer@example.com',
+                role: 'customer'
+            }
+        });
+        expect(response.body.user).not.toHaveProperty('passwordHash');
+        expect(response.body.user).not.toHaveProperty('password');
+    });
+
+    test('allows a customer to fetch their own record but not another user by id', async () => {
+        const customer = await createAccount('customer');
+        const otherUser = await createAccount('another');
+        const agent = await login(customer);
+
+        const ownResponse = await agent.get(`/api/users/${customer._id}`).expect(200);
+        expect(ownResponse.body.user.id).toBe(customer._id.toString());
+
+        await agent.get(`/api/users/${otherUser._id}`).expect(403);
+    });
+
+    test('returns 400 for a malformed user id and 404 for a well-formed id that does not exist', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const agent = await login(admin);
+        const missingUserId = new mongoose.Types.ObjectId().toString();
+
+        await agent.get('/api/users/not-a-valid-id').expect(400);
+        await agent.get(`/api/users/${missingUserId}`).expect(404);
     });
 
     test.each(['put', 'delete'])(
@@ -87,6 +130,8 @@ describe('User API routes', () => {
             .expect(200);
         expect(adminResponse.body.users).toHaveLength(3);
         expect(adminResponse.body.pagination.totalItems).toBe(3);
+        expect(adminResponse.body.filters).toEqual({ q: null, role: null });
+        expect(customerResponse.body.filters).toEqual({ q: null, role: null });
         expect(adminResponse.body.users.every((user) => !('passwordHash' in user))).toBe(true);
     });
 
@@ -144,6 +189,89 @@ describe('User API routes', () => {
         }
         await agent.get('/api/users?limit=50').expect(200);
         await agent.get(`/api/users?q=${'a'.repeat(101)}`).expect(400);
+    });
+
+    test('combines literal substring search, phrases, role and filtered pagination', async () => {
+        const admin = await createAccount('search-admin', 'admin');
+        await createUser('João Silva', 'luna-star', 'luna+test@example.com', password);
+        await createUser('Jose\u0301 Santos', 'jose', 'jose@example.com', password);
+        const agent = await login(admin);
+        const check = async (q, expected) => {
+            const response = await agent.get('/api/users').query({ q }).expect(200);
+            expect(response.body.users.map((user) => user.username)).toEqual(expected);
+            expect(response.body.pagination.totalItems).toBe(expected.length);
+            expect(response.body.users.every((user) => !('search' in user))).toBe(true);
+        };
+        await check('JOAO', ['luna-star']);
+        await check('SAN', ['jose']);
+        await check('star', ['luna-star']);
+        await check('+test@', ['luna-star']);
+        await check('missing sil', ['luna-star']);
+        await check('"joao silva"', ['luna-star']);
+        await check('"silva luna"', []);
+        await check('$literal', []);
+        await check('not-found', []);
+
+        const filtered = await agent.get('/api/users')
+            .query({ q: 'a', role: 'customer', page: 2, limit: 1 }).expect(200);
+        expect(filtered.body.users.map((user) => user.username)).toEqual(['luna-star']);
+        expect(filtered.body.pagination).toMatchObject({ page: 2, totalItems: 2, totalPages: 2 });
+        expect(filtered.body.filters).toEqual({ q: 'a', role: 'customer' });
+        const admins = await agent.get('/api/users').query({ role: 'admin' }).expect(200);
+        expect(admins.body.users.map((user) => user.username)).toEqual(['search-admin']);
+        expect(admins.body.filters).toEqual({ q: null, role: 'admin' });
+        const emptyQuotes = await agent.get('/api/users').query({ q: '""' }).expect(200);
+        expect(emptyQuotes.body.pagination.totalItems).toBe(3);
+        expect(emptyQuotes.body.filters).toEqual({ q: null, role: null });
+        const phrase = await agent.get('/api/users')
+            .query({ q: '  "JOAO Silva"  ', role: 'customer' }).expect(200);
+        expect(phrase.body.filters).toEqual({ q: '"JOAO Silva"', role: 'customer' });
+        expect(phrase.body.users.map((user) => user.username)).toEqual(['luna-star']);
+    });
+
+    test('searches updated fields and no longer matches their old values', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const customer = await createAccount('old-user');
+        const agent = await login(admin);
+        await agent.put(`/api/users/${customer._id}`)
+            .send({ name: 'Álvaro Novo', username: 'new-user', email: 'new@example.com', currentPassword: password })
+            .expect(200);
+        for (const q of ['alvaro', 'new-user', 'new@example']) {
+            const response = await agent.get('/api/users').query({ q }).expect(200);
+            expect(response.body.users.map((user) => user.username)).toEqual(['new-user']);
+        }
+        const old = await agent.get('/api/users').query({ q: 'old-user' }).expect(200);
+        expect(old.body.users).toEqual([]);
+    });
+
+    test('validates role and quote syntax while preserving customer visibility', async () => {
+        const customer = await createAccount('customer');
+        const admin = await createAccount('admin', 'admin');
+        const agent = await login(admin);
+        for (const query of [
+            'role=owner', 'role=admin&role=customer',
+            'q=%22unfinished', 'q=outside%20%22phrase%22', 'q=%22one%22%22two%22'
+        ]) {
+            await agent.get(`/api/users?${query}`).expect(400);
+        }
+        const ownAgent = await login(customer);
+        const own = await ownAgent.get('/api/users')
+            .query({ q: 'not-found', role: 'admin', page: 2 }).expect(200);
+        expect(own.body.users.map((user) => user.id)).toEqual([customer._id.toString()]);
+        expect(own.body.filters).toEqual({ q: null, role: null });
+        await ownAgent.get('/api/users?role=invalid').expect(400);
+    });
+
+    test('fails explicitly when existing users have not been migrated', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const user = await createAccount('legacy');
+        await User.collection.updateOne({ _id: user._id }, { $unset: { search: '' } });
+        const agent = await login(admin);
+        await agent.get('/api/users?q=legacy').expect(500);
+        await agent.get('/api/users').expect(200);
+        expect(await migrateUserSearch(getDb())).toBe(1);
+        const migrated = await agent.get('/api/users?q=legacy').expect(200);
+        expect(migrated.body.users.map((item) => item.username)).toEqual(['legacy']);
     });
 
     test('orders and paginates users by username with complete metadata', async () => {
@@ -207,11 +335,63 @@ describe('User API routes', () => {
 
         const response = await agent
             .put(`/api/users/${customer._id}`)
-            .send({ name: 'Updated Customer' })
+            .send({ name: 'Updated Customer', currentPassword: password })
             .expect(200);
 
         expect(response.body.user.name).toBe('Updated Customer');
         expect(response.body.user).not.toHaveProperty('passwordHash');
+    });
+
+    test('requires the authenticated user password before updating', async () => {
+        const customer = await createAccount('customer');
+        const agent = await login(customer);
+        for (const body of [
+            { name: 'Updated' },
+            { name: 'Updated', currentPassword: '' },
+            { name: 'Updated', currentPassword: false }
+        ]) {
+            await agent.put(`/api/users/${customer._id}`).send(body).expect(400);
+        }
+        await agent.put(`/api/users/${customer._id}`)
+            .send({ name: 'Updated', currentPassword: 'WrongPassword123' })
+            .expect(403);
+        expect((await findUserById(customer._id.toString())).name).toBe('customer User');
+    });
+
+    test('requires the admin password rather than the target password for an edit', async () => {
+        const admin = await createAccount('admin', 'admin');
+        const customer = await createAccount('customer');
+        const customerWithDifferentPassword = await updateUserById(customer._id.toString(), {
+            password: 'TargetPassword123'
+        });
+        const customerAgent = request.agent(app);
+        await customerAgent.post('/login')
+            .send({ identifier: customer.email, password: 'TargetPassword123' }).expect(302);
+        const agent = await login(admin);
+        await agent.put(`/api/users/${customer._id}`)
+            .send({ role: 'admin', currentPassword: 'TargetPassword123' }).expect(403);
+        expect((await findUserById(customer._id.toString())).role.name).toBe('customer');
+        await customerAgent.get('/api/users').expect(200);
+        const response = await agent.put(`/api/users/${customer._id}`)
+            .send({ name: 'Updated', currentPassword: password }).expect(200);
+        expect(response.body.user.name).toBe('Updated');
+        expect(response.body.user).not.toHaveProperty('currentPassword');
+        expect(customerWithDifferentPassword.passwordHash).toBeUndefined();
+    });
+
+    test('changes a password only after confirming the old password', async () => {
+        const customer = await createAccount('customer');
+        const agent = await login(customer);
+        await agent.put(`/api/users/${customer._id}`)
+            .send({ password: 'NewPassword123', currentPassword: 'WrongPassword123' }).expect(403);
+        const rejectedSession = request.agent(app);
+        await rejectedSession.post('/login')
+            .send({ identifier: customer.email, password: 'NewPassword123' }).expect(401);
+        await agent.put(`/api/users/${customer._id}`)
+            .send({ password: 'NewPassword123', currentPassword: password }).expect(200);
+        const newSession = request.agent(app);
+        await newSession.post('/login')
+            .send({ identifier: customer.email, password: 'NewPassword123' }).expect(302);
     });
 
     test('returns 403 when a customer updates or deletes another account or changes a role', async () => {
@@ -221,12 +401,12 @@ describe('User API routes', () => {
 
         await agent
             .put(`/api/users/${otherUser._id}`)
-            .send({ name: 'Not Allowed' })
+            .send({ name: 'Not Allowed', currentPassword: password })
             .expect(403);
         await agent.delete(`/api/users/${otherUser._id}`).expect(403);
         await agent
             .put(`/api/users/${customer._id}`)
-            .send({ role: 'admin' })
+            .send({ role: 'admin', currentPassword: password })
             .expect(403);
     });
 
@@ -237,7 +417,7 @@ describe('User API routes', () => {
 
         const updateResponse = await agent
             .put(`/api/users/${customer._id}`)
-            .send({ name: 'Updated by Admin' })
+            .send({ name: 'Updated by Admin', currentPassword: password })
             .expect(200);
         expect(updateResponse.body.user.name).toBe('Updated by Admin');
 
@@ -255,7 +435,7 @@ describe('User API routes', () => {
 
         await adminAgent
             .put(`/api/users/${customer._id}`)
-            .send({ role: 'admin' })
+            .send({ role: 'admin', currentPassword: password })
             .expect(200);
 
         await customerAgent.get('/api/users').expect(401);
@@ -303,11 +483,11 @@ describe('User API routes', () => {
             .expect(400);
         await agent
             .put(`/api/users/${admin._id}`)
-            .send({ email: 'not-an-email' })
+            .send({ email: 'not-an-email', currentPassword: password })
             .expect(400);
         await agent
             .put(`/api/users/${admin._id}`)
-            .send({ name: '   ' })
+            .send({ name: '   ', currentPassword: password })
             .expect(400);
     });
 
@@ -321,7 +501,7 @@ describe('User API routes', () => {
 
             await agent
                 .put(`/api/users/${customer._id}`)
-                .send({ [field]: otherUser[field] })
+                .send({ [field]: otherUser[field], currentPassword: password })
                 .expect(409);
         }
     );
@@ -333,7 +513,7 @@ describe('User API routes', () => {
 
         await agent
             .put(`/api/users/${missingUserId}`)
-            .send({ name: 'Missing User' })
+            .send({ name: 'Missing User', currentPassword: password })
             .expect(404);
         await agent
             .delete(`/api/users/${missingUserId}`)
