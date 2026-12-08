@@ -1,5 +1,3 @@
-
-
 import { Router } from "express";
 
 import {
@@ -11,7 +9,9 @@ import {
     createBookingHandler,
     getAllBookingsHandler,
     getBookingByIdHandler,
-    getMyBookingsHandler
+    getMyBookingsHandler,
+    updateBookingHandler,
+    deleteBookingHandler
 } from "../controllers/bookings.js";
 
 import { requireApiRole } from "../middleware/auth.js";
@@ -523,6 +523,20 @@ router.post('/api/bookings', createBookingHandler);
  *               $ref: '#/components/schemas/Error'
  */
 router.get('/api/bookings/:bookingId', getBookingByIdHandler);
+
+// Update a booking (authenticated users only)
+router.put(
+    '/api/bookings/:bookingId',
+    requireApiLogin,
+    updateBookingHandler
+);
+
+// Delete a booking (authenticated users only)
+router.delete(
+    '/api/bookings/:bookingId',
+    requireApiLogin,
+    deleteBookingHandler
+);
 
 //Ticket Classes
 /**
