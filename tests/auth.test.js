@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vitest';
+import request from 'supertest';
+import app from '../app.js';
 import { loginUser } from '../src/controllers/auth.js';
-import { createUser } from '../src/models/users.js';
+import { createUser, verifyPassword } from '../src/models/users.js';
 import { requireUserOwnerOrAdmin } from '../src/middleware/auth.js';
+import User from '../src/models/schemas/users.js';
 
 const loginView = readFileSync(new URL('../src/views/auth/login.ejs', import.meta.url), 'utf8');
 
@@ -85,6 +88,80 @@ describe('Login with email or username', () => {
         expect(res.render).toHaveBeenCalledWith('auth/login', expect.objectContaining({
             error: 'Email or username and password are required.'
         }));
+    });
+});
+
+describe('User registration', () => {
+    const validRegistration = {
+        name: 'New User',
+        username: 'newuser',
+        email: 'newuser@example.com',
+        password: 'RegisteredPassword123'
+    };
+
+    test('creates a hashed, customer-role user and allows them to log in afterwards', async () => {
+        const response = await request(app)
+            .post('/register')
+            .send(validRegistration);
+
+        expect(response.status).toBe(302);
+        expect(response.headers.location).toBe('/login');
+
+        const savedUser = await User.findOne({ email: validRegistration.email })
+            .select('+search')
+            .populate('role');
+        expect(savedUser).not.toBeNull();
+        expect(savedUser).toMatchObject({
+            name: validRegistration.name,
+            username: validRegistration.username,
+            email: validRegistration.email
+        });
+        expect(savedUser.role.name).toBe('customer');
+        expect(savedUser.search).toEqual([
+            'new user',
+            'newuser',
+            'newuser@example.com'
+        ]);
+        expect(savedUser.passwordHash).not.toBe(validRegistration.password);
+        await expect(verifyPassword(validRegistration.password, savedUser.passwordHash))
+            .resolves.toBe(true);
+
+        const loginResponse = await request(app)
+            .post('/login')
+            .send({ identifier: validRegistration.email, password: validRegistration.password });
+        expect(loginResponse.status).toBe(302);
+        expect(loginResponse.headers.location).toBe('/dashboard');
+    });
+
+    test.each(['name', 'username', 'email', 'password'])(
+        'returns 400 and creates no user when %s is missing',
+        async (missingField) => {
+            const incompleteBody = { ...validRegistration };
+            delete incompleteBody[missingField];
+
+            const response = await request(app)
+                .post('/register')
+                .send(incompleteBody);
+
+            expect(response.status).toBe(400);
+            expect(response.text).toContain('All fields are required.');
+            await expect(User.findOne({ email: validRegistration.email })).resolves.toBeNull();
+        }
+    );
+
+    test('returns 400 and does not create a duplicate user for an already-registered email', async () => {
+        await createUser('Existing User', 'existinguser', validRegistration.email, 'InitialPassword123');
+
+        const response = await request(app)
+            .post('/register')
+            .send({ ...validRegistration, username: 'anotherusername' });
+
+        expect(response.status).toBe(400);
+        expect(response.text).toContain('Email is already registered.');
+
+        const usersWithEmail = await User.find({ email: validRegistration.email });
+        expect(usersWithEmail).toHaveLength(1);
+        expect(usersWithEmail[0].username).toBe('existinguser');
     });
 });
 
