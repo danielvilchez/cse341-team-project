@@ -24,3 +24,15 @@ export async function getTripRegions() {
 export async function getTripSeasons() {
   return await trip.distinct("bestSeason");
 }
+
+export async function createTrip(tripData) {
+  return trip.create(tripData);
+}
+
+export async function updateTrip(tripId, tripData) {
+  return trip.updateOne({ id: tripId }, { $set: tripData });
+}
+
+export async function deleteTrip(tripId) {
+  return trip.deleteOne({ id: tripId });
+}

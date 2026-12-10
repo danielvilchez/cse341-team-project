@@ -1,5 +1,5 @@
-import { getAllTrips, getTripById, getTripRegions, getTripSeasons } from "../models/trips.js";
 import { getDb } from "../db/connect.js";
+import { getAllTrips, getTripById, getTripRegions, getTripSeasons, createTrip, updateTrip, deleteTrip } from "../models/trips.js";
 
 export async function getTripsApi(req, res) {
   try {
@@ -139,5 +139,67 @@ export async function renderTripDetailsPage(req, res, next) {
     });
   } catch (error) {
     return next(error);
+  }
+}
+
+export async function createTripHandler(req, res) {
+  try {
+    const { id, name, region, startStation, endStation, duration, distance, bestSeason } = req.body;
+    
+    if (!id || !name || !region || !startStation || !endStation || duration === undefined) {
+      return res.status(400).json({ 
+        message: 'id, name, region, startStation, endStation, and duration are required' 
+      });
+    }
+    
+    const existing = await getTripById(id);
+    if (existing) {
+      return res.status(400).json({ message: 'Trip with this id already exists' });
+    }
+    
+    const newTrip = { id, name, region, startStation, endStation, duration, distance, bestSeason };
+    await createTrip(newTrip);
+    
+    return res.status(201).json(newTrip);
+  } catch (error) {
+    console.error('Error creating trip:', error);
+    return res.status(500).json({ message: 'Internal server error' });
+  }
+}
+
+export async function updateTripHandler(req, res) {
+  try {
+    const { name, region, startStation, endStation, duration, distance, bestSeason } = req.body;
+    
+    if (!name || !region) {
+      return res.status(400).json({ message: 'name and region are required' });
+    }
+    
+    const updatedData = { name, region, startStation, endStation, duration, distance, bestSeason };
+    const result = await updateTrip(req.params.id, updatedData);
+    
+    if (result.matchedCount === 0) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    
+    return res.status(200).json({ id: req.params.id, ...updatedData });
+  } catch (error) {
+    console.error('Error updating trip:', error);
+    return res.status(500).json({ message: 'Internal server error' });
+  }
+}
+
+export async function deleteTripHandler(req, res) {
+  try {
+    const result = await deleteTrip(req.params.id);
+    
+    if (result.deletedCount === 0) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    
+    return res.status(204).send();
+  } catch (error) {
+    console.error('Error deleting trip:', error);
+    return res.status(500).json({ message: 'Internal server error' });
   }
 }

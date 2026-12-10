@@ -1,5 +1,7 @@
 import { Router } from "express";
 
+import { getTripsApi, getTripByIdApi, createTripHandler, updateTripHandler, deleteTripHandler } from "../controllers/trips.js";
+
 import {
     requireApiLogin,
     requireUserOwnerOrAdmin
@@ -540,6 +542,79 @@ router.get("/api/trips", getTripsApi);
  *         description: Internal server error
  */
 router.get("/api/trips/:id", getTripByIdApi);
+
+/**
+ * @openapi
+ * /api/trips:
+ *   post:
+ *     summary: Create a new trip (admin only)
+ *     tags:
+ *       - Trips
+ *     security:
+ *       - sessionCookie: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - id
+ *               - name
+ *               - region
+ *             properties:
+ *               id:
+ *                 type: string
+ *               name:
+ *                 type: string
+ *               region:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Trip created successfully
+ *       400:
+ *         description: Invalid trip data
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Admin role required
+ */
+router.post("/api/trips", requireApiRole('admin'), createTripHandler);
+
+/**
+ * @openapi
+ * /api/trips/{id}:
+ *   put:
+ *     summary: Update a trip (admin only)
+ *     tags:
+ *       - Trips
+ *     security:
+ *       - sessionCookie: []
+ *     responses:
+ *       200:
+ *         description: Trip updated successfully
+ *       404:
+ *         description: Trip not found
+ */
+router.put("/api/trips/:id", requireApiRole('admin'), updateTripHandler);
+
+/**
+ * @openapi
+ * /api/trips/{id}:
+ *   delete:
+ *     summary: Delete a trip (admin only)
+ *     tags:
+ *       - Trips
+ *     security:
+ *       - sessionCookie: []
+ *     responses:
+ *       204:
+ *         description: Trip deleted successfully
+ *       404:
+ *         description: Trip not found
+ */
+router.delete("/api/trips/:id", requireApiRole('admin'), deleteTripHandler);
+
 
 /**
  * @openapi
